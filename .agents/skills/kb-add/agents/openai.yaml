@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Add"
+  short_description: "Route and store new KB content"
+  default_prompt: "Use $kb-add to save this note to the Etherfuse knowledge base with routing and redaction."
+policy:
+  allow_implicit_invocation: true

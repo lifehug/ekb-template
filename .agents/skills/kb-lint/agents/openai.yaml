@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Lint"
+  short_description: "Review placement and policy flags"
+  default_prompt: "Use $kb-lint to walk through placement lint flags and decide what to keep, move, or ignore."
+policy:
+  allow_implicit_invocation: true

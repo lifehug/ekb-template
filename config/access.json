@@ -1,0 +1,47 @@
+{
+  "_comment": "TEMPLATE. Content-tier map plus bootstrap user grants for EKB Explorer. Runtime user grants come from Firestore `users`; this file is the fallback. Tier always derives from PATH, never from a per-document field. Edit with `/team` or `python3 scripts/team.py` rather than by hand.",
+  "_levels": {
+    "general": "Everything in wiki/, shared/, non-restricted team dirs, and explicitly general path overrides. Every authenticated user on your domain gets this by default.",
+    "finance": "Adds private CFO material — runway, treasury balances, unreleased revenue, private models, fundraising/cap-table terms, privileged counsel and tax strategy.",
+    "tech": "Adds restricted teams/cto/ material.",
+    "marketing": "Adds restricted teams/cmo/ material.",
+    "executive": "User-facing private access grant. Expands in the website to all non-general internal content tiers (company-sale discussions, board conversations, personnel, compensation).",
+    "ai": "Internal path label for teams/ai/ synthesis output. User-facing access is granted through executive."
+  },
+  "_team_tiers": {
+    "_comment": "Team fallback tier map for teams/<name>/ content. Longest-prefix _path_tiers entries override this map for narrower subtrees. Tier still derives from path, never from a per-document field.",
+    "cfo": "finance",
+    "cto": "tech",
+    "cmo": "marketing",
+    "ceo": "executive",
+    "sales": "general",
+    "ai": "ai"
+  },
+  "_path_tiers": {
+    "_comment": "Repo-relative path-prefix tier overrides; longest prefix wins. Use these to open a public-safe subtree of an otherwise restricted team, or to lock down one file inside an open subtree. The entries below are illustrative — replace them with your own.",
+    "teams/cfo/legal/": "general",
+    "teams/cfo/compliance/": "general",
+    "teams/cfo/legal/privileged/": "finance",
+    "teams/cfo/compliance/private/": "finance"
+  },
+  "_private_teams": [
+    "cfo",
+    "ceo",
+    "ai",
+    "sales",
+    "cmo"
+  ],
+  "_inactive_teams": [
+    "_template"
+  ],
+  "_users_comment": "`users` below holds bootstrap grants only — production grants live in Firestore `users`. Replace the example address with your own.",
+  "users": {
+    "someone@example.com": [
+      "general",
+      "executive"
+    ]
+  },
+  "_default": [
+    "general"
+  ]
+}

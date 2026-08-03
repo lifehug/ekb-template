@@ -1,0 +1,6 @@
+interface:
+  display_name: "Setup Scouts"
+  short_description: "Personalize X and LinkedIn scouts"
+  default_prompt: "Use $setup-scouts to configure scout handles, secrets, and voice calibration."
+policy:
+  allow_implicit_invocation: true

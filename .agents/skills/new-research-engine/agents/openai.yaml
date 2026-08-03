@@ -1,0 +1,6 @@
+interface:
+  display_name: "New Research Engine"
+  short_description: "Scaffold a contract-compliant research engine"
+  default_prompt: "Use $new-research-engine to build a tool that researches something and stores it in the EKB."
+policy:
+  allow_implicit_invocation: true

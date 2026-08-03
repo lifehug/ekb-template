@@ -1,0 +1,36 @@
+.git
+.github
+.DS_Store
+*.log
+.env
+node_modules
+ekb-explorer/node_modules
+
+# KB operational files not needed in the deployed app.
+# config/ is NOT excluded — ekb-explorer/server.js reads config/access.json
+# at runtime for the user→levels fallback map.
+cron
+scripts
+skills
+CLAUDE.md
+
+# Team content is served from every active teams/<team>/ directory present on
+# the deploy host. Strip nested repos and agent/runtime noise generically.
+teams/*/.git
+teams/*/.env
+teams/*/scripts
+teams/*/lib
+teams/*/skills
+teams/*/logs
+teams/*/information.md
+teams/*/exclude.md
+teams/*/CONTEXT.md
+teams/*/user.md
+teams/*/.DS_Store
+
+# Runtime state exposed by the site: pending escalation pages and compile
+# freshness metadata. Keep other operational state out of the image.
+state/*
+!state/compile-ledger.json
+!state/pending/
+!state/pending/**

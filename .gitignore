@@ -1,0 +1,72 @@
+# Team context files (generated, not committed)
+teams/*/CONTEXT.md
+
+# Private team content lives in separate private repos cloned into teams/<team>/.
+# Each is listed in config/access.json `_private_teams` and ignored here, so the main
+# repo cannot see inside it — which is why `./kb commit` walks every repo instead of
+# running one `git commit` at the root. Rename these to your own teams.
+#
+#   teams/cfo/    → <org>/<repo>-cfo        (finance tier)
+#   teams/ceo/    → <org>/<repo>-ceo        (executive tier)
+#   teams/cmo/    → <org>/<repo>-marketing  (marketing tier)
+#   teams/sales/  → <org>/<repo>-sales
+#   teams/ai/     → <org>/<repo>-ai         (synthesis output; must never land in a broader repo)
+teams/cfo/
+teams/ceo/
+teams/ai/
+teams/sales/
+teams/cmo/
+
+# Ingest logs (overwritten each run)
+teams/*/logs/
+
+# Cron logs
+cron/*.log
+cron/.deploy-requested
+
+# Refresh logs
+shared/volatile-refresh.log
+logs/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.env
+
+# Per-person ingest config — sources + credentials are per-machine.
+# sources.yaml.example stays committed as the template.
+sources.yaml
+
+# Per-team secrets and per-user skill config
+teams/*/.env
+teams/*/user.md
+teams/*/lib/__pycache__/
+teams/*/skills/*/__pycache__/
+teams/*/skills/*/token.json
+teams/*/skills/*/*.log
+
+# Pre-embed cache (built natively by scripts/pre-embed.sh, consumed by Docker build)
+.pre-embed-cache/
+
+# Node
+node_modules/
+ekb-explorer/build-info.json
+gmail_token.json
+gmail_credentials.json
+cron/ingest.log
+cron/research.log
+research-queue.yaml
+
+# state/ is committed in the live repo — shared between the compile machine and the
+# deploy host via git (pull-before-compile enforced by compile.sh). state/capsules/ is
+# committed too: capsules are generated at ingest and read by compile on a different
+# machine, so they must travel via git. Only changed-source capsules rewrite each run
+# (hash-keyed), so churn ≈ delta size, and compile self-heals any miss. If more than one
+# machine writes state, revisit this.
+cron/compile.log
+cron/synth.log

@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Synthesize"
+  short_description: "Run cross-corpus synthesis probes"
+  default_prompt: "Use $kb-synth to run Etherfuse synthesis probes and surface non-obvious connections."
+policy:
+  allow_implicit_invocation: true

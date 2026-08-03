@@ -1,0 +1,6 @@
+interface:
+  display_name: "Meeting Follow-up"
+  short_description: "Capture meetings, update Linear, and draft follow-ups"
+  default_prompt: "Use $meeting-followup to capture a meeting's content and action items, save them to the EKB, update the Linear lead, and draft the follow-up."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,115 @@
+# Shared model config for BD/Marketing scripts.
+# Loaded by model_router.py. First entry is preferred; rest are fallbacks.
+#
+# You can override per-role via env var: MODEL_DRAFTS=openai/gpt-5.4 etc.
+# User-level override: ~/.bd/models.yaml (takes precedence over this file).
+#
+# Model spec formats:
+#   openclaw                  — Local OpenClaw gateway (auto-routes to active provider)
+#   openclaw/<agentId>        — OpenClaw gateway with specific agent
+#   openai-codex/<model>      — OpenAI Codex via OpenClaw gateway
+#   anthropic/<model>         — Anthropic direct API (or OpenClaw gateway if no SDK)
+#   openai/<model>            — OpenAI direct API (needs OPENAI_API_KEY)
+#   xai/<model>               — xAI Grok direct API (needs XAI_API_KEY)
+#   grok-*                    — xAI Grok (shorthand)
+
+# Voice-sensitive writing: meeting follow-ups, cold outreach, scout drafts
+drafts:
+  - anthropic/claude-opus-4-6   # primary — Opus for voice-sensitive writing
+  - openai/gpt-5.4              # fallback
+  - openclaw
+  - xai/grok-4.20-0309-reasoning
+
+# Activity summaries, condensing, listy outputs
+summaries:
+  - anthropic/claude-sonnet-4-6 # fast, strong writing
+  - openai/gpt-5.4-mini
+  - openclaw
+  - openai/gpt-4o-mini
+  - xai/grok-4-1-fast-non-reasoning
+
+# Meeting note parsing, KB extraction, structured reasoning
+# TRIAL 2026-07-21: kimi-k3 primary (effort high via router), Opus fallback.
+analysis:
+  - kimi/kimi-k3
+  - anthropic/claude-opus-4-6
+  - openai/gpt-5.4
+  - openclaw
+
+# Deep cross-corpus synthesis (wiki "full" compile). Extended/adaptive thinking.
+# TRIAL 2026-07-21: kimi-k3 primary with reasoning_effort=high (synthesize.py
+# passes it; router moves it to extra_body). Opus stays as fallback.
+synthesis:
+  - kimi/kimi-k3
+  - anthropic/claude-opus-4-6
+  - openclaw
+
+# Compile: batched entity extraction from raw sources. Structured JSON over a
+# large corpus — Sonnet-class is plenty; Opus here was the old cost sink.
+# TRIAL 2026-07-21: kimi-k3 primary (effort low via router role map).
+extraction:
+  - kimi/kimi-k3
+  - anthropic/claude-sonnet-4-6
+  - openai/gpt-5.4
+  - openclaw
+
+# Compile: per-page wiki merges (companies, concepts, markets, finance, theses).
+# TRIAL 2026-07-21: kimi-k3 primary (effort low).
+merge:
+  - kimi/kimi-k3
+  - anthropic/claude-sonnet-4-6
+  - openai/gpt-5.4
+  - openclaw
+
+# Compile: accept-only-if-better gate — compares old vs new page against a
+# rubric on every write. Cheap and frequent.
+# DECISION 2026-07-21 (Dave): keep Haiku — kimi-k2.6 savings not worth churn.
+judge:
+  - anthropic/claude-haiku-4-5
+  - anthropic/claude-sonnet-4-6
+  - openclaw
+
+# Heal: source/citation support verification. Frequent, narrow checks; cheap
+# model first, with Sonnet as the fallback when snippets are ambiguous.
+# DECISION 2026-07-21 (Dave): keep Haiku.
+heal_verify:
+  - anthropic/claude-haiku-4-5
+  - anthropic/claude-sonnet-4-6
+  - openclaw
+
+# Heal: page-level repair for pending escalations that deterministic fixes do
+# not resolve. This is merge-like work.
+# TRIAL 2026-07-21: kimi-k3 primary (effort low), Sonnet fallback.
+heal_repair:
+  - kimi/kimi-k3
+  - anthropic/claude-sonnet-4-6
+  - openai/gpt-5.4
+  - openclaw
+
+# Heal: preserve pass for regressions where a pending page dropped old cited
+# sections, open questions, timeline entries, or contradiction callouts.
+# TRIAL 2026-07-21: kimi-k3 primary (effort low), Sonnet fallback.
+heal_preserve:
+  - kimi/kimi-k3
+  - anthropic/claude-sonnet-4-6
+  - openai/gpt-5.4
+  - openclaw
+
+# Cheap classification for lint content-tier checks — Haiku-class is plenty.
+# DECISION 2026-07-21 (Dave): keep Haiku.
+lint:
+  - anthropic/claude-haiku-4-5
+  - openclaw
+  - openai/gpt-4o-mini
+
+# Web search and analysis (Grok has search built in)
+search:
+  - xai/grok-4-1-fast-non-reasoning
+
+# Generic fallback
+default:
+  - anthropic/claude-sonnet-4-6
+  - openai/gpt-5.4-mini
+  - openclaw
+  - openai/gpt-4o-mini
+  - xai/grok-4-1-fast-non-reasoning

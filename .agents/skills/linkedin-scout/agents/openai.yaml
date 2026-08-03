@@ -1,0 +1,6 @@
+interface:
+  display_name: "LinkedIn Scout"
+  short_description: "Find LinkedIn engagement opportunities"
+  default_prompt: "Use $linkedin-scout to scan LinkedIn for Etherfuse-relevant signals and draft comments."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Commit"
+  short_description: "Commit and push all EKB repos"
+  default_prompt: "Use $kb-commit to save and push the current Etherfuse knowledge base changes."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,6 @@
+interface:
+  display_name: "XScout"
+  short_description: "Find X engagement opportunities"
+  default_prompt: "Use $xscout to scan X for Etherfuse mentions, RWA trends, and reply drafts."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,15 @@
+{
+  "name": "ekb-explorer",
+  "version": "1.0.0",
+  "description": "Etherfuse Knowledge Base Wiki Explorer",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^0.32.1",
+    "express": "^4.21.0",
+    "firebase-admin": "^12.7.0"
+  }
+}

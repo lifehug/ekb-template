@@ -1,0 +1,6 @@
+interface:
+  display_name: "Setup Gmail"
+  short_description: "Connect Gmail OAuth for ingest"
+  default_prompt: "Use $setup-gmail to set up Gmail access for Etherfuse knowledge ingest."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,68 @@
+# Per-person ingest config. Copy to sources.yaml and customize.
+# sources.yaml is gitignored — it's local to each machine/person.
+#
+# `kb onboard` writes sources.yaml for you with sensible defaults based
+# on what you selected during onboarding. Edit this file directly when
+# you want to turn a source on/off, change the lookback window, or
+# adjust source-specific options (e.g. which Slack channels to pull).
+#
+# The fetchers live in lib/ingesters/ — one Python module per source.
+# Both /kb-ingest (interactive) and cron/ingest.sh (unattended) read
+# this file, iterate the enabled sources, and hand every artifact to
+# lib/classify.py for routing. The classifier defaults to
+# claude-haiku-4-5; override with EKB_CLASSIFIER_MODEL in .env or pass
+# --model to `python3 -m lib.ingest`. Use --no-classify to bypass the
+# classifier and dump everything to your team inbox.
+
+person_id: changeme           # matches PERSON_ID in .env
+team: changeme                # matches KB_TEAM in .env; determines the default landing team for ambiguous artifacts
+
+sources:
+  # ── Personal sources (default on during onboarding) ────────────────
+  gmail:
+    enabled: true
+    since: 2d                 # 2d, 24h, or an ISO date.
+                              # 2d is tuned for the nightly cron (1 day new +
+                              # overlap for edits/missed nights — re-pulls are
+                              # idempotent, so overlap is free). Use 7d+ for
+                              # ad-hoc/manual catch-up runs.
+    # Gmail uses OAuth; run `/setup-gmail` to create ~/.ekb_gmail_credentials.json
+    # Filter by query if you want to scope (optional):
+    # query: "from:partners@ OR from:legal@"
+
+  slack:
+    enabled: true
+    since: 2d
+    channels: []              # e.g. ["bd", "partners", "dl-finance"]. Empty = all accessible DMs + channels.
+
+  telegram:
+    enabled: true
+    since: 2d
+    limit_per_query: 20
+    # THREADTAP_API_KEY in .env (get one at threadtap.co, connect your Telegram account).
+    # ThreadTap's MCP requires a query; we loop these terms and union the results.
+    queries:
+      - partnership
+      - integration
+      - stablebond
+      - treasury
+      - yield
+    # chats:           # optional list of chat-name substrings to filter by; omit to scan all
+    #   - Etherfuse
+    #   - RWA
+
+  fireflies:
+    enabled: true
+    since: 2d
+    # FIREFLIES_API_KEY in .env. Pulls meeting transcripts.
+
+  # ── Role-specific sources (off by default; turn on if you use them) ─
+  linear:
+    enabled: false
+    since: 2d
+    # LINEAR_API_KEY in .env. Pulls issues, comments, sprint updates.
+
+  attio:
+    enabled: false
+    since: 2d
+    # ATTIO_API_KEY in .env. Pulls CRM deals, notes, people updates.

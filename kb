@@ -1,0 +1,1387 @@
+#!/usr/bin/env python3
+"""
+Etherfuse Knowledge Base CLI
+
+Commands:
+  kb pull                      Pull latest from all repos (main + CFO + CEO).
+                               Commits local changes first, then rebases them
+                               on top of upstream.
+  kb commit   [--no-push]      Git commit + push across all repos. Skips
+                               any side that has no changes. Pass
+                               --no-push to commit without pushing.
+  kb push                      Push any unpushed commits across all repos.
+  kb lint-review               Walk wiki/placement-lint.md flags interactively
+                               — keep / move / ignore / redact / delete / skip.
+                               Persists decisions in config/placement-lint-ignore.md.
+  kb pin     add|remove <doc>  Pin a wiki page (path or slug) to read FULL
+                               source on compile instead of evidence capsules.
+                               Edits `pin:` frontmatter, commits + pushes.
+  kb context  <team>           Build a team-specific context file
+  kb status   [team]           Show team membership
+  kb teams                     List teams and their access
+  kb team    add|edit|delete|doctor
+                               Manage team lifecycle via scripts/team.py
+  kb exclude  <team>           Show exclusion rules for a team
+  kb reindex                   Re-index QMD (qmd update + qmd embed) so
+                               searches reflect the current markdown
+  kb fresh    [--force] [--dry-run]
+                               Refresh stale volatile data through the fresh
+                               research engine
+  kb onboard                   Set up a new contributor (interactive)
+  kb onboard codex             Install EKB Codex skills into ~/.codex/skills
+
+Ingest is NOT a kb subcommand — it lives at `python3 -m lib.ingest --cron`
+(unattended) and `/kb-ingest` (interactive), both backed by lib/ingesters/
+and lib/ingest.py. Compile: `/kb-compile` or `cron/compile.sh`. Deploy:
+`/kb-deploy` or `cron/deploy.sh`.
+
+Nested-repo note: private team repos live under teams/<team>/ inside the main
+working tree (see config/access.json `_private_teams` and CLAUDE.md). `kb
+commit`, `kb push`, and `kb pull` discover local nested repos dynamically; on
+machines without a given private repo cloned, that side is a silent no-op.
+"""
+
+import os
+import sys
+import glob
+import re
+import shutil
+import subprocess
+import datetime
+import yaml
+from pathlib import Path
+
+from lib import access
+
+ROOT = Path(__file__).resolve().parent
+TEAMS_CONFIG_MD = ROOT / "config" / "teams.md"
+TEAMS_CONFIG_YAML = ROOT / "config" / "teams.yaml"
+EXCLUSIONS_CONFIG_MD = ROOT / "config" / "exclusions.md"
+EXCLUSIONS_CONFIG_YAML = ROOT / "config" / "exclusions.yaml"
+
+
+def load_config():
+    """Load team config. Prefers .md, falls back to .yaml for compatibility."""
+    if TEAMS_CONFIG_MD.exists():
+        return _parse_teams_md(TEAMS_CONFIG_MD.read_text())
+    with open(TEAMS_CONFIG_YAML) as f:
+        return yaml.safe_load(f)
+
+
+def _parse_teams_md(text):
+    """Parse teams.md into the same structure as teams.yaml."""
+    import re
+    teams = {}
+    current_team = None
+    for line in text.split("\n"):
+        # ## CEO, ## CFO, etc.
+        header = re.match(r"^## (\w+)", line)
+        if header:
+            current_team = header.group(1).lower()
+            teams[current_team] = {"name": header.group(1), "reads": []}
+            continue
+        if current_team and line.startswith("- **Owner:**"):
+            teams[current_team]["owner"] = line.split(":**")[1].strip()
+        elif current_team and line.startswith("- **Focus:**"):
+            teams[current_team]["description"] = line.split(":**")[1].strip()
+        elif current_team and line.startswith("- **Reads:**"):
+            reads_str = line.split(":**")[1].strip()
+            # Extract team names before parenthetical notes
+            teams[current_team]["reads"] = [r.strip().lower() for r in re.split(r"[,(]", reads_str) if r.strip() and r.strip()[0].isalpha() and "see" not in r.lower() and "context" not in r.lower()]
+    return {"teams": teams}
+
+
+def load_exclusions():
+    """Load exclusion rules. Prefers .md, falls back to .yaml for compatibility."""
+    if EXCLUSIONS_CONFIG_MD.exists():
+        return _parse_exclusions_md(EXCLUSIONS_CONFIG_MD.read_text())
+    with open(EXCLUSIONS_CONFIG_YAML) as f:
+        return yaml.safe_load(f)
+
+
+def _parse_exclusions_md(text):
+    """Parse exclusions.md via lib.redact (single parser)."""
+    import sys as _sys
+    if str(ROOT) not in _sys.path:
+        _sys.path.insert(0, str(ROOT))
+    from lib import redact as _redact
+
+    compiled = _redact.parse_exclusions_md(text)
+    # Downstream callers (cmd_exclude) only display `pattern` and `reason`.
+    rules = [
+        {
+            "pattern": r["category"],
+            "reason": r["reason"],
+            "regex": r["regex"].pattern,
+            "scope": r["scope"],
+        }
+        for r in compiled
+    ]
+    return {"global": rules, "team_exclusions": {}}
+
+
+def team_dir(team):
+    return ROOT / "teams" / team
+
+
+
+# ─── COMMIT ─────────────────────────────────────────────────────────────────
+
+def _commit_in_repo(repo_dir, label, timestamp):
+    """Commit staged + unstaged changes in a single git repo. Returns True if a commit was made."""
+    result = subprocess.run(
+        ["git", "status", "--porcelain"],
+        capture_output=True, text=True, cwd=str(repo_dir)
+    )
+    if not result.stdout.strip():
+        return False
+
+    changes = result.stdout.strip().splitlines()
+    print(f"\n[{label}] Changes to commit ({len(changes)} files):")
+    for c in changes[:20]:
+        print(f"  {c}")
+    if len(changes) > 20:
+        print(f"  ... and {len(changes) - 20} more")
+
+    # Build a label-aware commit message
+    teams_affected = set()
+    for c in changes:
+        parts = c.strip().split()
+        if len(parts) >= 2:
+            path = parts[-1]
+            if path.startswith("teams/"):
+                team = path.split("/")[1]
+                teams_affected.add(team)
+
+    if label == "cfo-private":
+        msg = f"KB update [cfo] — {timestamp}"
+    elif label == "ceo-private":
+        msg = f"KB update [ceo] — {timestamp}"
+    elif label == "ai-private":
+        msg = f"KB update [ai] — {timestamp}"
+    elif teams_affected:
+        msg = f"KB update [{', '.join(sorted(teams_affected))}] — {timestamp}"
+    else:
+        msg = f"KB update — {timestamp}"
+
+    subprocess.run(["git", "add", "-A"], cwd=str(repo_dir))
+    subprocess.run(["git", "commit", "-m", msg], cwd=str(repo_dir))
+    print(f"[{label}] Committed: {msg}")
+    return True
+
+
+def _push_repo(repo_dir, label):
+    """Push any unpushed commits in one repo. Safe to call when there's nothing to push."""
+    # Check whether there's anything ahead of the upstream before pushing, to keep
+    # the output quiet when called opportunistically (e.g. from `kb commit`).
+    try:
+        ahead = subprocess.run(
+            ["git", "rev-list", "--count", "@{u}..HEAD"],
+            capture_output=True, text=True, cwd=str(repo_dir), check=True
+        ).stdout.strip()
+    except subprocess.CalledProcessError:
+        # No upstream configured (rare — local-only branch). Fall through to push.
+        ahead = "?"
+    if ahead == "0":
+        print(f"[{label}] Up to date — nothing to push.")
+        return
+    print(f"[{label}] Pushing {ahead} commit(s)...")
+    subprocess.run(["git", "push"], cwd=str(repo_dir))
+
+
+def cmd_commit(push=True):
+    """Git add + commit (and optionally push) across main repo and (if present) the
+    nested private CFO repo. Either side with no changes is skipped silently."""
+    timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+
+    any_committed = False
+    present = access.local_repo_paths(ROOT)[1:]
+
+    # Main public repo
+    any_committed |= _commit_in_repo(ROOT, "main", timestamp)
+    # Private repos — only if cloned locally
+    for repo_dir, label in present:
+        any_committed |= _commit_in_repo(repo_dir, label, timestamp)
+
+    if not any_committed:
+        print("Nothing to commit.")
+
+    if push:
+        print()  # breathing room in output
+        _push_repo(ROOT, "main")
+        for repo_dir, label in present:
+            _push_repo(repo_dir, label)
+
+
+def _pull_repo(repo_dir, label):
+    """Commit local changes, then pull --rebase so local work is replayed on top of
+    upstream as real commits — never a droppable stash. On rebase conflicts, keep
+    the upstream version of conflicted files and continue; the local version stays
+    recoverable via its commit in the reflog."""
+    timestamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
+    _commit_in_repo(repo_dir, label, timestamp)
+    result = subprocess.run(
+        ["git", "pull", "--rebase"],
+        cwd=str(repo_dir), capture_output=True, text=True
+    )
+    if result.returncode == 0:
+        status = result.stdout.strip().split("\n")[-1] if result.stdout.strip() else "up to date"
+        print(f"[{label}] {status}")
+        return
+
+    # Rebase stopped on conflicts. Resolve preferring upstream (during a rebase
+    # --ours is the upstream side), then continue replaying local commits.
+    git_dir = subprocess.run(
+        ["git", "rev-parse", "--absolute-git-dir"],
+        cwd=str(repo_dir), capture_output=True, text=True
+    ).stdout.strip()
+
+    def _rebasing():
+        return (os.path.isdir(os.path.join(git_dir, "rebase-merge"))
+                or os.path.isdir(os.path.join(git_dir, "rebase-apply")))
+
+    if not _rebasing():
+        print(f"[{label}] Pull failed: {result.stderr.strip()[:200]}")
+        return
+
+    conflicted = set()
+    for _ in range(50):
+        if not _rebasing():
+            break
+        files = subprocess.run(
+            ["git", "diff", "--name-only", "--diff-filter=U"],
+            cwd=str(repo_dir), capture_output=True, text=True
+        ).stdout.strip().splitlines()
+        conflicted.update(files)
+        subprocess.run(["git", "checkout", "--ours", "--", "."], cwd=str(repo_dir), capture_output=True)
+        subprocess.run(["git", "add", "-A"], cwd=str(repo_dir), capture_output=True)
+        cont = subprocess.run(
+            ["git", "-c", "core.editor=true", "rebase", "--continue"],
+            cwd=str(repo_dir), capture_output=True, text=True
+        )
+        if cont.returncode != 0:
+            # Taking upstream's version left the replayed commit empty — skip it.
+            subprocess.run(["git", "rebase", "--skip"], cwd=str(repo_dir), capture_output=True)
+    if _rebasing():
+        subprocess.run(["git", "rebase", "--abort"], cwd=str(repo_dir), capture_output=True)
+        print(f"[{label}] Pull failed: conflicts could not be auto-resolved — "
+              f"local commits kept, pull skipped; resolve manually")
+        return
+    if conflicted:
+        names = ", ".join(sorted(conflicted)[:5]) + ("…" if len(conflicted) > 5 else "")
+        print(f"[{label}] WARNING: conflict in {names} — kept upstream; "
+              f"local version recoverable via reflog")
+
+
+def cmd_pull():
+    """Pull latest from all repos (main + all private team repos). Commits local
+    changes first so they rebase cleanly on top of upstream."""
+    _pull_repo(ROOT, "main")
+    for repo_dir, label in access.local_repo_paths(ROOT)[1:]:
+        _pull_repo(repo_dir, label)
+
+
+def cmd_push():
+    """Push any unpushed commits in main and (if present) all private team repos."""
+    _push_repo(ROOT, "main")
+    for repo_dir, label in access.local_repo_paths(ROOT)[1:]:
+        _push_repo(repo_dir, label)
+
+
+# ─── LINT REVIEW ────────────────────────────────────────────────────────────
+# Interactive walk over wiki/placement-lint.md (produced nightly by
+# scripts/lint_placement.py). For each flag the user chooses keep / move /
+# ignore / redact / delete / skip. Acknowledgments persist in
+# config/placement-lint-ignore.md so the same flag doesn't resurface.
+
+LINT_REPORT = ROOT / "wiki" / "placement-lint.md"
+LINT_IGNORE = ROOT / "config" / "placement-lint-ignore.md"
+
+
+def _parse_lint_report(text):
+    """Extract structured flags from wiki/placement-lint.md.
+
+    Returns [{'kind': 'misplaced'|'exclusion'|'level-mismatch'|'route-confidence', ...fields}].
+    The report format is produced by scripts/lint_placement.py:render_report —
+    keep this parser in sync if that changes.
+    """
+    import re
+    flags = []
+    lines = text.splitlines()
+    section = None
+    current = None
+    for line in lines:
+        if line.startswith("## Misplaced content"):
+            if current:
+                flags.append(current); current = None
+            section = "misplaced"
+            continue
+        if line.startswith("## Exclusion pattern hits"):
+            if current:
+                flags.append(current); current = None
+            section = "exclusion"
+            continue
+        if line.startswith("## Level mismatches"):
+            if current:
+                flags.append(current); current = None
+            section = "level-mismatch"
+            continue
+        if line.startswith("## Low-confidence routes"):
+            if current:
+                flags.append(current); current = None
+            section = "route-confidence"
+            continue
+        if not section:
+            continue
+        if line.startswith("### "):
+            if current:
+                flags.append(current)
+            if section == "misplaced":
+                # ### `path` → probably belongs in `suggested`
+                m = re.match(r"###\s+`([^`]+)`\s*→.*`([^`]+)`", line)
+                if m:
+                    current = {
+                        "kind": "misplaced",
+                        "path": m.group(1),
+                        "suggested": m.group(2),
+                        "detail": [],
+                    }
+                else:
+                    current = None
+            elif section == "level-mismatch":
+                m = re.match(r"###\s+`([^`]+)`", line)
+                if m:
+                    current = {
+                        "kind": "level-mismatch",
+                        "path": m.group(1),
+                        "detail": [],
+                    }
+                else:
+                    current = None
+            elif section == "route-confidence":
+                m = re.match(r"###\s+`([^`]+)`", line)
+                if m:
+                    current = {
+                        "kind": "route-confidence",
+                        "path": m.group(1),
+                        "detail": [],
+                    }
+                else:
+                    current = None
+            else:
+                m = re.match(r"###\s+`([^`]+)`", line)
+                if m:
+                    current = {
+                        "kind": "exclusion",
+                        "path": m.group(1),
+                        "detail": [],
+                    }
+                else:
+                    current = None
+        elif current is not None:
+            if line.startswith("- "):
+                body = line[2:].strip()
+                current["detail"].append(body)
+                if current["kind"] == "exclusion":
+                    m = re.match(r"Matched:\s*`([^`]+)`\s*\(reason:\s*(.+?)\)\s*$", body)
+                    if m:
+                        current["match"] = m.group(1)
+                        current["reason"] = m.group(2)
+                elif current["kind"] == "level-mismatch":
+                    m = re.match(r"Declared:\s*`level:\s*([a-zA-Z_-]+)`", body)
+                    if m:
+                        current["declared"] = m.group(1)
+                    m = re.match(r"Expected \(from directory\):\s*`level:\s*([a-zA-Z_-]+)`", body)
+                    if m:
+                        current["expected"] = m.group(1)
+                elif current["kind"] == "route-confidence":
+                    m = re.match(r"Issue:\s*`([^`]+)`", body)
+                    if m:
+                        current["reason"] = m.group(1)
+                    m = re.match(r"Current placement:\s*`([^`]+)`", body)
+                    if m:
+                        current["current"] = m.group(1)
+    if current:
+        flags.append(current)
+    return flags
+
+
+def _lint_ack_reason(flag):
+    """Return the reason string lint uses for ack matching."""
+    kind = flag.get("kind")
+    if kind == "misplaced":
+        return flag.get("suggested", "")
+    if kind == "route-confidence":
+        return flag.get("reason", "route-confidence:low")
+    if kind == "level-mismatch":
+        declared = flag.get("declared", "?")
+        expected = flag.get("expected", "?")
+        return f"level-mismatch:{declared}-in-{expected}"
+    return flag.get("match", "")
+
+
+def _append_ignore_entry(block):
+    """Append a bullet block to config/placement-lint-ignore.md, creating it if missing."""
+    header = (
+        "---\n"
+        "# Flags acknowledged during `./kb lint-review`. Each entry suppresses a\n"
+        "# specific flag (file+reason) or a pattern. Edit by hand if needed.\n"
+        "---\n\n"
+        "## Acknowledgments\n\n"
+    )
+    existing = LINT_IGNORE.read_text(encoding="utf-8") if LINT_IGNORE.exists() else ""
+    if not existing.strip():
+        existing = header
+    if not existing.endswith("\n"):
+        existing += "\n"
+    LINT_IGNORE.parent.mkdir(parents=True, exist_ok=True)
+    LINT_IGNORE.write_text(existing + block + "\n", encoding="utf-8")
+
+
+def _resolve_repo_for_path(rel_path):
+    """Return (repo_root, rel_path_within_repo) for the git repo owning rel_path.
+
+    Main repo for anything not under a nested-repo prefix; nested private repo
+    otherwise. Keeps `git mv` / `git rm` / `git add` targeting the right repo.
+    """
+    for repo_root, _label in access.local_repo_paths(ROOT)[1:]:
+        prefix = repo_root.relative_to(ROOT).as_posix() + "/"
+        if rel_path.startswith(prefix):
+            return repo_root, rel_path.removeprefix(prefix)
+    return ROOT, rel_path
+
+
+_PIN_FM_RE = re.compile(r"^---\s*\n(.*?)\n---\s*\n", re.DOTALL)
+
+
+def _resolve_wiki_page(doc):
+    """Resolve a pin argument (path or bare slug) to one wiki page file.
+
+    Accepts `wiki/markets/mexico-cetes`, the same with `.md`, or just
+    `mexico-cetes`. Searches `wiki/` and every `teams/*/wiki/` tree."""
+    doc = (doc or "").strip()
+    for cand in (ROOT / doc, ROOT / f"{doc}.md"):
+        if cand.is_file() and cand.suffix == ".md":
+            return cand
+    slug = Path(doc).stem
+    roots = [ROOT / "wiki"] + sorted((ROOT / "teams").glob("*/wiki"))
+    matches = []
+    for r in roots:
+        if r.is_dir():
+            matches += list(r.rglob(f"{slug}.md"))
+    if len(matches) == 1:
+        return matches[0]
+    if len(matches) > 1:
+        print(f"Ambiguous — {len(matches)} pages match {slug!r}:")
+        for m in matches:
+            print(f"  {m.relative_to(ROOT).as_posix()}")
+        print("Pass the full path to disambiguate.")
+    return None
+
+
+def _set_pin(text, on):
+    """Set or remove a `pin: true` frontmatter line, preserving everything else.
+    Returns (new_text, changed)."""
+    m = _PIN_FM_RE.match(text)
+    if not m:
+        return (f"---\npin: true\n---\n\n{text}", True) if on else (text, False)
+    block = m.group(1)
+    lines = block.split("\n")
+    has_pin = any(re.match(r"\s*pin\s*:", ln) for ln in lines)
+    if on:
+        if has_pin:
+            new_lines = [re.sub(r"^(\s*pin\s*:).*$", r"\1 true", ln)
+                         if re.match(r"\s*pin\s*:", ln) else ln for ln in lines]
+        else:
+            new_lines = lines + ["pin: true"]
+    else:
+        new_lines = [ln for ln in lines if not re.match(r"\s*pin\s*:", ln)]
+    new_block = "\n".join(new_lines)
+    return (text[:m.start(1)] + new_block + text[m.end(1):], new_block != block)
+
+
+def cmd_pin(action, doc):
+    """`kb pin add|remove <doc>` — mark a wiki page to read FULL source on
+    compile (default is compact evidence capsules). Edits the page's `pin`
+    frontmatter, then commits + pushes the owning repo."""
+    if action not in ("add", "remove"):
+        print("usage: kb pin add|remove <doc>")
+        sys.exit(2)
+    page = _resolve_wiki_page(doc)
+    if not page:
+        print(f"No wiki page found for {doc!r}.")
+        sys.exit(1)
+    rel = page.relative_to(ROOT).as_posix()
+    new_text, changed = _set_pin(page.read_text(encoding="utf-8"), on=(action == "add"))
+    if not changed:
+        print(f"{rel} is already {'pinned' if action == 'add' else 'unpinned'} — nothing to do.")
+        return
+    page.write_text(new_text, encoding="utf-8")
+    repo_root, rel_in_repo = _resolve_repo_for_path(rel)
+    verb = "pin" if action == "add" else "unpin"
+    subprocess.run(["git", "add", rel_in_repo], cwd=str(repo_root), check=False)
+    subprocess.run(["git", "commit", "-m", f"{verb} {rel}"], cwd=str(repo_root), check=False)
+    subprocess.run(["git", "push"], cwd=str(repo_root), check=False)
+    if action == "add":
+        print(f"📌 Pinned {rel} — reads FULL source on next compile.")
+    else:
+        print(f"Unpinned {rel} — reads evidence capsules on next compile.")
+
+
+def _git_mv_across_repos(src_rel, dst_rel):
+    """Move a file with `git mv` — handles the case where src/dst are in
+    different git repos (main vs teams/cfo/ vs teams/ceo/). If they're in the
+    same repo, uses a single git mv. Otherwise: git rm in source repo + write
+    + git add in destination repo. Returns a short description.
+    """
+    src_abs = ROOT / src_rel
+    dst_abs = ROOT / dst_rel
+    dst_abs.parent.mkdir(parents=True, exist_ok=True)
+
+    src_repo, src_repo_rel = _resolve_repo_for_path(src_rel)
+    dst_repo, dst_repo_rel = _resolve_repo_for_path(dst_rel)
+
+    if src_repo == dst_repo:
+        subprocess.run(["git", "mv", src_repo_rel, dst_repo_rel],
+                       cwd=str(src_repo), check=True)
+        return f"git mv within {src_repo.name}"
+    else:
+        # Cross-repo: rm in source, copy + add in destination.
+        content = src_abs.read_bytes()
+        dst_abs.write_bytes(content)
+        subprocess.run(["git", "rm", src_repo_rel], cwd=str(src_repo), check=True)
+        subprocess.run(["git", "add", dst_repo_rel], cwd=str(dst_repo), check=True)
+        return f"cross-repo move: removed from {src_repo.name}, added to {dst_repo.name}"
+
+
+def cmd_lint_review():
+    """Walk flags from wiki/placement-lint.md interactively and act on each."""
+    if not LINT_REPORT.exists():
+        print(f"No lint report at {LINT_REPORT.relative_to(ROOT)} — run the daily cron or:")
+        print("  python3 scripts/lint_placement.py")
+        return
+
+    text = LINT_REPORT.read_text(encoding="utf-8")
+    flags = _parse_lint_report(text)
+    if not flags:
+        print(f"No flags in {LINT_REPORT.relative_to(ROOT)} — clean report.")
+        return
+
+    print(f"Placement lint — {len(flags)} flag(s) from {LINT_REPORT.relative_to(ROOT)}\n")
+
+    editor = os.environ.get("EDITOR", "vi")
+
+    for i, f in enumerate(flags, start=1):
+        path = f["path"]
+        abs_path = ROOT / path
+        print(f"[{i}/{len(flags)}] {path}")
+        if f["kind"] == "misplaced":
+            print(f"  → looks more like {f['suggested']}")
+        elif f["kind"] == "route-confidence":
+            print("  → low-confidence route; review placement when convenient")
+        elif f["kind"] == "level-mismatch":
+            print(f"  → level mismatch: declared {f.get('declared', '?')} vs expected {f.get('expected', '?')}")
+        else:
+            match = f.get("match", "?")
+            reason = f.get("reason", "")
+            print(f"  → exclusion match: '{match}' ({reason})")
+        for d in f["detail"][:4]:
+            print(f"    {d}")
+        if not abs_path.exists():
+            print("  (file no longer exists — skipping)\n")
+            continue
+
+        if f["kind"] == "misplaced":
+            prompt = "  [k]eep here  [m]ove  [i]gnore (pattern)  [d]elete  [s]kip  > "
+            choices = {"k", "m", "i", "d", "s"}
+        elif f["kind"] in {"route-confidence", "level-mismatch"}:
+            prompt = "  [k]eep  [e]dit  [i]gnore (pattern)  [d]elete  [s]kip  > "
+            choices = {"k", "e", "i", "d", "s"}
+        else:
+            prompt = "  [k]eep (false positive)  [r]edact  [i]gnore (pattern)  [d]elete  [s]kip  > "
+            choices = {"k", "r", "i", "d", "s"}
+
+        try:
+            choice = input(prompt).strip().lower()
+        except EOFError:
+            choice = "s"
+        if choice not in choices:
+            choice = "s"
+
+        if choice == "s":
+            print("  → skipped\n")
+            continue
+
+        if choice == "k":
+            # File-scoped ack: same path + reason won't flag again.
+            reason = _lint_ack_reason(f)
+            block = (
+                f"- path: `{path}`\n"
+                f"  reason: \"{reason}\"\n"
+                f"  note: \"kept by lint-review {datetime.datetime.now().strftime('%Y-%m-%d')}\"\n"
+            )
+            _append_ignore_entry(block)
+            print(f"  → recorded in {LINT_IGNORE.relative_to(ROOT)}\n")
+
+        elif choice == "i":
+            # Pattern-scoped ack: glob + reason. We default the glob to the
+            # directory of this file so siblings are covered.
+            default_glob = str(Path(path).parent / "*.md") if Path(path).parent != Path(".") else path
+            try:
+                glob_input = input(f"    glob to ignore [{default_glob}]: ").strip() or default_glob
+            except EOFError:
+                glob_input = default_glob
+            reason = _lint_ack_reason(f)
+            block = (
+                f"- glob: `{glob_input}`\n"
+                f"  reason_pattern: \"{reason}\"\n"
+                f"  note: \"ignored by lint-review {datetime.datetime.now().strftime('%Y-%m-%d')}\"\n"
+            )
+            _append_ignore_entry(block)
+            print(f"  → recorded pattern in {LINT_IGNORE.relative_to(ROOT)}\n")
+
+        elif choice == "m":
+            suggested_dir = f["suggested"].rstrip("/")
+            dst_rel = f"{suggested_dir}/{Path(path).name}"
+            try:
+                dst_input = input(f"    move to [{dst_rel}]: ").strip() or dst_rel
+            except EOFError:
+                dst_input = dst_rel
+            try:
+                desc = _git_mv_across_repos(path, dst_input)
+                print(f"  → {desc}: {path} → {dst_input}\n")
+            except subprocess.CalledProcessError as e:
+                print(f"  → move failed: {e}\n")
+
+        elif choice in {"r", "e"}:
+            print(f"  → opening in {editor}: {path}")
+            subprocess.run([editor, str(abs_path)])
+            print()
+
+        elif choice == "d":
+            try:
+                confirm = input(f"  really delete {path}? [y/N]: ").strip().lower()
+            except EOFError:
+                confirm = "n"
+            if confirm != "y":
+                print("  → cancelled\n")
+                continue
+            # Delete via git in whichever repo owns the file.
+            repo, repo_rel = _resolve_repo_for_path(path)
+            try:
+                subprocess.run(["git", "rm", repo_rel], cwd=str(repo), check=True)
+                print(f"  → removed from {repo.name}\n")
+            except subprocess.CalledProcessError:
+                # File may have been added but not tracked; fall back to plain rm.
+                try:
+                    abs_path.unlink()
+                    print("  → removed from disk (was untracked)\n")
+                except Exception as e:
+                    print(f"  → delete failed: {e}\n")
+
+    print("Done. Review changes with `git status` (both repos) then `./kb commit`.")
+
+
+# ─── CONTEXT ────────────────────────────────────────────────────────────────
+
+def cmd_context(team):
+    """Build a team-specific context file containing everything they can see."""
+    config = load_config()
+    if team not in config["teams"]:
+        print(f"Unknown team: {team}")
+        sys.exit(1)
+
+    team_info = config["teams"][team]
+    readable_teams = [team] + team_info.get("reads", [])
+
+    output_lines = []
+    output_lines.append(f"# Knowledge Context for {team_info['name']}")
+    output_lines.append(f"# Generated: {datetime.datetime.now().isoformat()}")
+    output_lines.append(f"# Access: {', '.join(readable_teams)} + shared")
+    output_lines.append("")
+
+    # Add shared content
+    shared = ROOT / "shared"
+    shared_files = sorted(shared.glob("**/*.md"))
+    if shared_files:
+        output_lines.append("## Shared Knowledge")
+        output_lines.append("")
+        for f in shared_files:
+            rel = f.relative_to(shared)
+            output_lines.append(f"### {rel}")
+            output_lines.append(f.read_text())
+            output_lines.append("")
+
+    # Write context file
+    context_file = team_dir(team) / "CONTEXT.md"
+    context_file.write_text("\n".join(output_lines))
+
+    print(f"\nContext built for {team_info['name']}:")
+    print(f"  Teams included: {', '.join(readable_teams)}")
+    print(f"  Total files: {len(shared_files)}")
+    print(f"  Output: teams/{team}/CONTEXT.md")
+    print(f"  Size: {len(''.join(output_lines))} chars")
+
+
+# ─── STATUS ─────────────────────────────────────────────────────────────────
+
+def cmd_status(team=None):
+    """Show per-team directory status (doc + research-skill counts)."""
+    config = load_config()
+    teams = [team] if team else config["teams"].keys()
+
+    print(f"\n{'Team':<10} {'Docs':<8} {'Research':<10}  Owner")
+    print(f"{'─'*50}")
+
+    for t in teams:
+        if t not in config["teams"]:
+            print(f"{t:<10} (unknown team)")
+            continue
+        tdir = team_dir(t)
+        docs = list((tdir / "docs").rglob("*.md")) if (tdir / "docs").exists() else []
+        research = list((tdir / "skills").glob("*/SKILL.md")) if (tdir / "skills").exists() else []
+        owner = config["teams"][t].get("owner", "?")
+        print(f"{t:<10} {len(docs):<8} {len(research):<10}  {owner}")
+
+
+# ─── TEAMS ──────────────────────────────────────────────────────────────────
+
+def cmd_teams():
+    """List all teams and their access permissions."""
+    config = load_config()
+
+    print(f"\n{'Team':<10} {'Owner':<15} {'Can Read':<30} {'Description'}")
+    print(f"{'─'*80}")
+
+    for key, info in config["teams"].items():
+        reads = ", ".join(info.get("reads", []))
+        print(f"{key:<10} {info['owner']:<15} {reads:<30} {info['description']}")
+
+
+# ─── EXCLUDE ────────────────────────────────────────────────────────────────
+
+def cmd_exclude(team=None):
+    """Show exclusion rules."""
+    exclusions = load_exclusions()
+
+    print("\nGlobal Exclusions:")
+    for rule in exclusions.get("global", []):
+        print(f"  - {rule['reason']}: /{rule['pattern']}/")
+
+    if team:
+        team_rules = exclusions.get("team_exclusions", {}).get(team, [])
+        if team_rules:
+            print(f"\n{team.upper()} Exclusions:")
+            for rule in team_rules:
+                print(f"  - {rule['reason']}: /{rule['pattern']}/")
+        else:
+            print(f"\nNo additional exclusions for {team}.")
+
+
+# ─── VOLATILE / FRESH ───────────────────────────────────────────────────────
+
+VOLATILE_FILE = ROOT / "shared" / "volatile.md"
+FRESH_LOG = ROOT / "shared" / "volatile-refresh.log"
+
+# Duration string parser: "7d" → timedelta(days=7), "45d" → timedelta(days=45)
+def parse_duration(s):
+    import re
+    m = re.match(r"(\d+)([dhm])", s)
+    if not m:
+        return datetime.timedelta(days=7)
+    val, unit = int(m.group(1)), m.group(2)
+    if unit == "d":
+        return datetime.timedelta(days=val)
+    elif unit == "h":
+        return datetime.timedelta(hours=val)
+    elif unit == "m":
+        return datetime.timedelta(minutes=val)
+    return datetime.timedelta(days=7)
+
+
+def load_volatile():
+    """Load volatile data from markdown file with YAML frontmatter."""
+    if not VOLATILE_FILE.exists():
+        return {}, ""
+    content = VOLATILE_FILE.read_text()
+    if not content.startswith("---"):
+        return {}, content
+    parts = content.split("---", 2)
+    if len(parts) < 3:
+        return {}, content
+    frontmatter = yaml.safe_load(parts[1]) or {}
+    body = parts[2]
+    return frontmatter, body
+
+
+def save_volatile(frontmatter, body):
+    """Save volatile data as markdown with YAML frontmatter."""
+    fm_text = yaml.dump(frontmatter, default_flow_style=False, allow_unicode=True, sort_keys=False, width=120)
+    VOLATILE_FILE.write_text(f"---\n{fm_text}---{body}")
+
+
+def is_stale(entry):
+    last = entry.get("last_updated", "")
+    expires = entry.get("expires_after", "7d")
+    if not last:
+        return True
+    try:
+        updated = datetime.datetime.fromisoformat(last.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return True
+    ttl = parse_duration(expires)
+    now = datetime.datetime.now(datetime.timezone.utc)
+    return now - updated > ttl
+
+
+def scrape_dashboard_yields():
+    """Scrape current yields from app.etherfuse.com/dashboard __NEXT_DATA__."""
+    import re
+    import json
+    import requests
+
+    url = "https://app.etherfuse.com/dashboard"
+    resp = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=30)
+    resp.raise_for_status()
+
+    match = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', resp.text)
+    if not match:
+        raise ValueError("Could not find __NEXT_DATA__ in dashboard HTML")
+
+    data = json.loads(match.group(1))
+    bonds = data["props"]["pageProps"]["cachedBonds"]
+    lookup = data["props"]["pageProps"]["cachedStablebondsLookup"]["stablebonds"]
+
+    yields = {}
+    for bond in bonds:
+        symbol = bond["mint"]["symbol"]
+        if symbol == "MEX":
+            continue
+        issuance = bond.get("currentIssuance", {})
+        interest_bps = issuance.get("interestRateBps", 0)
+        apy = interest_bps / 100
+        currency = bond.get("currency", "").upper()
+        mint_addr = bond["mint"]["address"]
+        tvl_data = lookup.get(mint_addr, {})
+        tvl = float(tvl_data.get("netValueDecimal", 0))
+
+        yields[symbol] = {"apy": f"{apy:.2f}%", "currency": currency, "tvl": int(tvl)}
+
+    return yields
+
+
+def update_kb_yields(yields):
+    """Update yield numbers in master-knowledge-base.md."""
+    kb_file = ROOT / "shared" / "master-knowledge-base.md"
+    if not kb_file.exists():
+        return []
+
+    content = kb_file.read_text()
+    changes = []
+
+    # Map of symbol → what to look for and replace in the products table
+    # Table format: | CETES | MXN | ~5.78% | ...
+    for symbol, data in yields.items():
+        import re
+        # Match: | SYMBOL | CURRENCY | ~X.XX% |
+        pattern = rf"(\|\s*{re.escape(symbol)}\s*\|\s*{re.escape(data['currency'])}\s*\|\s*)~[\d.]+%"
+        new_val = f"\\g<1>~{data['apy']}"
+        new_content, count = re.subn(pattern, new_val, content)
+        if count > 0 and new_content != content:
+            # Extract old value for diff
+            old_match = re.search(rf"\|\s*{re.escape(symbol)}\s*\|\s*{re.escape(data['currency'])}\s*\|\s*~([\d.]+%)", content)
+            old_val = old_match.group(1) if old_match else "?"
+            changes.append(f"{symbol}: {old_val} → {data['apy']}")
+            content = new_content
+
+    if changes:
+        kb_file.write_text(content)
+
+    return changes
+
+
+def update_volatile_body(body, yields):
+    """Update the yield table in volatile.md body."""
+    import re
+    for symbol, data in yields.items():
+        pattern = rf"(\|\s*{re.escape(symbol)}\s*\|\s*{re.escape(data['currency'])}\s*\|\s*)[\d.]+%"
+        body = re.sub(pattern, f"\\g<1>{data['apy']}", body)
+        # Also update TVL
+        pattern_tvl = rf"(\|\s*{re.escape(symbol)}\s*\|\s*{re.escape(data['currency'])}\s*\|\s*{re.escape(data['apy'])}\s*\|\s*)[\d,]+"
+        body = re.sub(pattern_tvl, f"\\g<1>{data['tvl']:,}", body)
+    return body
+
+
+def reindex_qmd():
+    """Re-index QMD (keyword + embeddings) so searches return fresh data.
+
+    Non-fatal: prints what happened and returns True on success, False otherwise.
+    Shared by `kb fresh` and the standalone `kb reindex` command.
+    """
+    if not shutil.which("qmd"):
+        print("QMD not installed — skipping reindex.")
+        return False
+    print("Reindexing QMD...")
+    # `qmd embed` re-embeds the whole corpus and can take many minutes on a
+    # laptop (~10k chunks), so stream its output live and give it generous
+    # headroom rather than capturing + a tight timeout.
+    try:
+        for qmd_cmd in (["qmd", "update"], ["qmd", "embed"]):
+            result = subprocess.run(
+                qmd_cmd,
+                cwd=str(ROOT),
+                timeout=3600,
+            )
+            if result.returncode != 0:
+                print(f"QMD reindex failed at {' '.join(qmd_cmd)} (exit {result.returncode}).")
+                return False
+        print("QMD reindex complete.")
+        return True
+    except subprocess.TimeoutExpired as e:
+        print(f"QMD reindex timed out at {' '.join(e.cmd)} after {e.timeout}s.")
+        return False
+    except Exception as e:
+        print(f"QMD reindex error: {e}")
+        return False
+
+
+def cmd_fresh(force=False, push=True, dry_run=False):
+    """Refresh stale volatile data through the fresh research engine."""
+    cmd = [sys.executable, str(ROOT / "scripts" / "fresh.py")]
+    if force:
+        cmd.append("--force")
+    if dry_run:
+        cmd.append("--dry-run")
+
+    result = subprocess.run(cmd, cwd=str(ROOT))
+    if result.returncode != 0:
+        sys.exit(result.returncode)
+    if dry_run:
+        return
+
+    tracked_paths = ["shared/volatile.md", "shared/volatile-refresh.log", "shared/research"]
+    status = subprocess.run(
+        ["git", "status", "--porcelain", "--", *tracked_paths],
+        cwd=str(ROOT),
+        capture_output=True,
+        text=True,
+    ).stdout.strip()
+
+    if status and push:
+        try:
+            subprocess.run(["git", "add", *tracked_paths], cwd=str(ROOT), check=True, capture_output=True)
+            subprocess.run(
+                [
+                    "git",
+                    "commit",
+                    "-m",
+                    f"kb fresh — volatile data update {datetime.datetime.now().strftime('%Y-%m-%d %H:%M')}",
+                ],
+                cwd=str(ROOT),
+                check=True,
+                capture_output=True,
+            )
+            subprocess.run(["git", "push"], cwd=str(ROOT), check=True, capture_output=True)
+            print("Committed and pushed to git.")
+        except subprocess.CalledProcessError as e:
+            print(f"Git push failed: {e.stderr.decode() if e.stderr else e}")
+    elif status:
+        print("Updated. Run `git diff shared/` to review, then commit+push.")
+    else:
+        print("No fresh changes to commit.")
+
+    # Reindex QMD so searches return fresh data
+    reindex_qmd()
+
+
+# ─── ONBOARD ────────────────────────────────────────────────────────────────
+
+# Source catalog used by cmd_onboard. Each entry: key, label, default_on,
+# env_vars (list of (name, prompt, is_oauth_only)), notes.
+_INGEST_SOURCES = [
+    ("gmail",     "Gmail",     True,  [],                                                      "Uses OAuth — run `/setup-gmail` after onboarding."),
+    ("slack",     "Slack",     True,  [("SLACK_USER_TOKEN", "Slack user token (xoxp-, search:read scope)", False)], ""),
+    ("telegram",  "Telegram",  True,  [("THREADTAP_API_KEY", "ThreadTap API key (from threadtap.co)", False)], "Uses ThreadTap MCP; connect Telegram at threadtap.co first."),
+    ("fireflies", "Fireflies", True,  [("FIREFLIES_API_KEY", "Fireflies API key", False)],     ""),
+    ("linear",    "Linear",    False, [("LINEAR_API_KEY", "Linear API key", False)],           "Enable if this person works with Linear tickets / the sales pipeline."),
+    ("attio",     "Attio",     False, [("ATTIO_API_KEY", "Attio API key", False)],             "Enable if this person writes CRM notes in Attio."),
+]
+
+
+def _upsert_env(env_path: Path, updates: dict[str, str]) -> None:
+    """Upsert key=value pairs into a dotenv-style file, preserving comments/order."""
+    lines = env_path.read_text().splitlines() if env_path.exists() else []
+    seen = set()
+    out = []
+    for line in lines:
+        stripped = line.strip()
+        if stripped and not stripped.startswith("#") and "=" in stripped:
+            k = stripped.split("=", 1)[0].strip()
+            if k in updates:
+                out.append(f"{k}={updates[k]}")
+                seen.add(k)
+                continue
+        out.append(line)
+    for k, v in updates.items():
+        if k not in seen:
+            out.append(f"{k}={v}")
+    env_path.write_text("\n".join(out) + "\n")
+
+
+def _write_sources_yaml(path: Path, person_id: str, team: str, enabled_keys: set[str]) -> None:
+    """Write sources.yaml with sensible defaults for each enabled source."""
+    lines = [f"person_id: {person_id}", f"team: {team}", "", "sources:"]
+    for key, label, _default_on, _env_vars, notes in _INGEST_SOURCES:
+        enabled = key in enabled_keys
+        lines.append(f"  {key}:")
+        lines.append(f"    enabled: {str(enabled).lower()}")
+        lines.append(f"    since: 7d")
+        if key == "slack":
+            lines.append(f"    channels: []  # e.g. [bd, partners]")
+        if key in ("fireflies", "linear", "attio", "gmail"):
+            lines.append(f"    limit: 50")
+    path.write_text("\n".join(lines) + "\n")
+
+
+def _install_crontab_entry(kb_root: Path) -> bool:
+    """Append the ingest cron line to the user's crontab if not already present.
+    Returns True if installed (or already present), False if declined/failed."""
+    cron_line = f"0 1 * * 1-6 {kb_root}/cron/ingest.sh"
+    existing = ""
+    try:
+        result = subprocess.run(["crontab", "-l"], capture_output=True, text=True)
+        existing = result.stdout
+    except FileNotFoundError:
+        print("  ⚠ crontab command not found — skipping auto-install")
+        return False
+    if cron_line in existing or "cron/ingest.sh" in existing:
+        print("  · Ingest cron already installed (skipped)")
+        return True
+    new_crontab = (existing.rstrip() + "\n" + cron_line + "\n").lstrip("\n")
+    try:
+        result = subprocess.run(
+            ["crontab", "-"], input=new_crontab, text=True, capture_output=True
+        )
+        if result.returncode == 0:
+            print(f"  ✓ Installed cron: {cron_line}")
+            return True
+        print(f"  ⚠ crontab install failed: {result.stderr.strip()}")
+        return False
+    except FileNotFoundError:
+        return False
+
+
+def _safe_remove_existing_skill(path: Path) -> None:
+    """Remove an existing skill install target for --force reinstalls."""
+    if path.is_symlink() or path.is_file():
+        path.unlink()
+    elif path.is_dir():
+        shutil.rmtree(path)
+
+
+def cmd_onboard_codex():
+    """Install repo-owned Codex skills into the user's Codex skills directory.
+
+    The repo keeps canonical Codex skill copies in .agents/skills. Installing
+    symlinks into ~/.codex/skills makes them discoverable to Codex while keeping
+    updates centralized in git. Use --copy when symlinks are undesirable.
+    """
+    args = set(sys.argv[3:])
+    dry_run = "--dry-run" in args
+    force = "--force" in args
+    copy_mode = "--copy" in args
+
+    source_root = ROOT / ".agents" / "skills"
+    target_root = Path.home() / ".codex" / "skills"
+
+    if not source_root.exists():
+        print(f"Codex skill source directory not found: {source_root}")
+        sys.exit(1)
+
+    skills = sorted(
+        p for p in source_root.iterdir()
+        if p.is_dir() and (p / "SKILL.md").exists()
+    )
+    if not skills:
+        print(f"No Codex skills found in {source_root}")
+        sys.exit(1)
+
+    print()
+    print("=" * 60)
+    print("  EKB — Codex Skill Onboarding")
+    print("=" * 60)
+    print()
+    print(f"Source: {source_root}")
+    print(f"Target: {target_root}")
+    print(f"Mode:   {'copy' if copy_mode else 'symlink'}")
+    if dry_run:
+        print("Dry run: no changes will be made.")
+    print()
+
+    if not dry_run:
+        target_root.mkdir(parents=True, exist_ok=True)
+
+    installed = 0
+    skipped = 0
+    for skill_dir in skills:
+        target = target_root / skill_dir.name
+
+        if target.exists() or target.is_symlink():
+            if target.is_symlink() and target.resolve() == skill_dir.resolve():
+                print(f"  · {skill_dir.name}: already linked")
+                skipped += 1
+                continue
+            if not force:
+                print(f"  ! {skill_dir.name}: target exists, skipped ({target})")
+                skipped += 1
+                continue
+            print(f"  - {skill_dir.name}: replacing existing target")
+            if not dry_run:
+                _safe_remove_existing_skill(target)
+
+        action = "copy" if copy_mode else "link"
+        print(f"  ✓ {skill_dir.name}: {action} -> {target}")
+        if not dry_run:
+            if copy_mode:
+                shutil.copytree(skill_dir, target)
+            else:
+                target.symlink_to(skill_dir, target_is_directory=True)
+        installed += 1
+
+    print()
+    print(f"Installed: {installed}")
+    print(f"Skipped:   {skipped}")
+    print()
+    print("Restart Codex or start a new session for newly installed skills to appear.")
+    print()
+
+
+def cmd_onboard():
+    """Interactive setup for a new EKB contributor.
+
+    Writes .env (API keys + KB_TEAM + PERSON_ID), sources.yaml (per-person
+    ingest config), teams/<team>/{information,exclude}.md, and optionally
+    installs the ingest cron. Does NOT generate stub scripts — ingest is
+    now driven by lib/ingesters/ (shared code) + sources.yaml (per-person
+    toggles), not per-team fetch scripts.
+    """
+    print()
+    print("=" * 60)
+    print("  EKB — New Contributor Setup")
+    print("=" * 60)
+    print()
+    print("Answer the questions below — press Enter to accept [defaults].")
+    print()
+
+    # --- Identity ---
+    name = input("Full name (e.g., Jane Okafor): ").strip()
+    if not name:
+        print("Name is required.")
+        sys.exit(1)
+
+    person_id = input(f"Short ID [{name.split()[0].lower()}]: ").strip() or name.split()[0].lower()
+    email = input(f"Email [{person_id}@etherfuse.com]: ").strip() or f"{person_id}@etherfuse.com"
+    role = input("Role / title (e.g., CTO, CFO, BD Rep): ").strip() or "Team Member"
+    team = input(f"Team folder name [{role.lower().replace(' ', '-')}]: ").strip() or role.lower().replace(" ", "-")
+    team = re.sub(r"[^a-z0-9_-]+", "-", team.strip().lower()).strip("-")
+    if team and team not in access.team_tiers(ROOT):
+        subprocess.run(
+            [
+                sys.executable, str(ROOT / "scripts" / "team.py"), "add", team,
+                "--tier", "general",
+                "--owner", name,
+                "--focus", role,
+                "--public",
+            ],
+            check=True,
+        )
+
+    # --- What do they care about? ---
+    print()
+    print("What type of information should be captured for this person?")
+    print("(Press Enter twice when done — this becomes information.md)")
+    info_lines = []
+    while True:
+        line = input()
+        if line == "" and info_lines and info_lines[-1] == "":
+            break
+        info_lines.append(line)
+    info_text = "\n".join(info_lines).strip()
+
+    print()
+    print("What should NEVER be stored for this person?")
+    print("(Press Enter twice when done — this becomes exclude.md)")
+    exclude_lines = []
+    while True:
+        line = input()
+        if line == "" and exclude_lines and exclude_lines[-1] == "":
+            break
+        exclude_lines.append(line)
+    exclude_text = "\n".join(exclude_lines).strip()
+
+    # --- Source selection + inline credential prompts ---
+    print()
+    print("Ingest sources — which ones should we pull from?")
+    print("(Press Enter to accept the default; y/n to override.)")
+    enabled_sources: set[str] = set()
+    env_updates: dict[str, str] = {}
+    for key, label, default_on, env_vars, notes in _INGEST_SOURCES:
+        default_str = "Y/n" if default_on else "y/N"
+        resp = input(f"  {label} [{default_str}]: ").strip().lower()
+        if not resp:
+            enable = default_on
+        else:
+            enable = resp in ("y", "yes")
+        if not enable:
+            continue
+        enabled_sources.add(key)
+        if notes:
+            print(f"    ({notes})")
+        for env_name, prompt, _oauth in env_vars:
+            if os.environ.get(env_name):
+                print(f"    {env_name} already set in environment — keeping existing value")
+                continue
+            val = input(f"    {prompt}: ").strip()
+            if val:
+                env_updates[env_name] = val
+            else:
+                print(f"    ⚠ skipped {env_name} — fetcher will no-op until it's set")
+
+    # --- Confirm ---
+    print()
+    print("─" * 60)
+    print(f"  Person:  {name} ({person_id}) — {email}")
+    print(f"  Role:    {role}")
+    print(f"  Team:    {team}")
+    print(f"  Sources: {', '.join(sorted(enabled_sources)) or '(none)'}")
+    print(f"  Env vars to write: {', '.join(env_updates.keys()) or '(none)'}")
+    print("─" * 60)
+    if input("\nProceed? [Y/n]: ").strip().lower() in ("n", "no"):
+        print("Cancelled.")
+        return
+
+    # --- Create team folder (no scripts dir — ingest is shared now) ---
+    tdir = ROOT / "teams" / team
+    (tdir / "skills").mkdir(parents=True, exist_ok=True)
+    (tdir / "lib").mkdir(parents=True, exist_ok=True)
+    (tdir / "docs" / "inbox").mkdir(parents=True, exist_ok=True)
+    (tdir / "docs" / "research").mkdir(parents=True, exist_ok=True)
+    print(f"\n  ✓ Created teams/{team}/{{skills,lib,docs/inbox,docs/research}}/")
+
+    # --- information.md / exclude.md ---
+    info_path = tdir / "information.md"
+    if not info_path.exists():
+        body = f"# {role} — What I Want Captured\n\n"
+        if info_text:
+            for line in info_text.split("\n"):
+                if line.strip():
+                    body += f"- {line.strip()}\n"
+        else:
+            body += "- (Describe what types of information matter for this role.)\n"
+        info_path.write_text(body)
+        print(f"  ✓ Created teams/{team}/information.md")
+
+    exclude_path = tdir / "exclude.md"
+    if not exclude_path.exists():
+        body = f"# {role} — What NOT to Store\n\n## hard_skip\n\n"
+        if exclude_text:
+            for line in exclude_text.split("\n"):
+                if line.strip():
+                    body += f"- {line.strip()}\n"
+        body += "\n## trust_downgrade\n\n- (Add narrative-judgment rules here, e.g. interpersonal venting, pre-decision drafts.)\n"
+        exclude_path.write_text(body)
+        print(f"  ✓ Created teams/{team}/exclude.md")
+
+    # --- .env (KB_TEAM, PERSON_ID, + source credentials) ---
+    env_path = ROOT / ".env"
+    env_updates["KB_TEAM"] = team
+    env_updates["PERSON_ID"] = person_id
+    _upsert_env(env_path, env_updates)
+    print(f"  ✓ Wrote {len(env_updates)} keys to .env (KB_TEAM, PERSON_ID, source creds)")
+
+    # --- sources.yaml (per-person, gitignored) ---
+    sources_path = ROOT / "sources.yaml"
+    _write_sources_yaml(sources_path, person_id, team, enabled_sources)
+    print(f"  ✓ Wrote sources.yaml ({len(enabled_sources)} sources enabled)")
+
+    # --- Crontab install (optional) ---
+    print()
+    install = input("Install the nightly ingest cron (1:00 AM Mon–Sat)? [Y/n]: ").strip().lower()
+    if install not in ("n", "no"):
+        _install_crontab_entry(ROOT)
+    else:
+        print(f"  · Skipped. When ready, run: crontab -e → 0 1 * * 1-6 {ROOT}/cron/ingest.sh")
+
+    # --- Summary ---
+    print()
+    print("=" * 60)
+    print("  Setup complete")
+    print("=" * 60)
+    print()
+    print("  Next steps:")
+    print(f"  1. If Gmail enabled: run `/setup-gmail` in Claude Code to finish OAuth")
+    print(f"  2. Review teams/{team}/information.md and exclude.md — tune what to capture")
+    print(f"  3. Edit sources.yaml if you want to tune per-source options (Slack channels, Gmail filters)")
+    print(f"  4. Test: python3 -m lib.ingest --dry-run")
+    print(f"  5. First real ingest runs tonight at 1:00 AM (if cron installed)")
+    print()
+
+
+# ─── MAIN ───────────────────────────────────────────────────────────────────
+
+def main():
+    if len(sys.argv) < 2:
+        print(__doc__)
+        sys.exit(0)
+
+    cmd = sys.argv[1]
+
+    if cmd == "generate":
+        print("`kb generate` has been removed. Use one of:")
+        print("  python3 -m lib.ingest --cron   (unattended ingest)")
+        print("  /kb-ingest                      (interactive ingest in Claude Code)")
+        sys.exit(2)
+    elif cmd == "commit":
+        no_push = "--no-push" in sys.argv
+        cmd_commit(push=not no_push)
+    elif cmd == "pull":
+        cmd_pull()
+    elif cmd == "push":
+        cmd_push()
+    elif cmd == "lint-review":
+        cmd_lint_review()
+    elif cmd == "pin" and len(sys.argv) >= 4:
+        cmd_pin(sys.argv[2], sys.argv[3])
+    elif cmd == "context" and len(sys.argv) >= 3:
+        cmd_context(sys.argv[2])
+    elif cmd == "status":
+        cmd_status(sys.argv[2] if len(sys.argv) >= 3 else None)
+    elif cmd == "teams":
+        cmd_teams()
+    elif cmd == "team":
+        result = subprocess.run(
+            [sys.executable, str(ROOT / "scripts" / "team.py"), *sys.argv[2:]],
+            check=False,
+        )
+        sys.exit(result.returncode)
+    elif cmd == "reindex":
+        sys.exit(0 if reindex_qmd() else 1)
+    elif cmd == "exclude":
+        cmd_exclude(sys.argv[2] if len(sys.argv) >= 3 else None)
+    elif cmd == "fresh":
+        force = "--force" in sys.argv
+        dry_run = "--dry-run" in sys.argv
+        no_push = "--no-push" in sys.argv
+        cmd_fresh(force=force, push=not no_push, dry_run=dry_run)
+    elif cmd == "onboard":
+        if len(sys.argv) >= 3 and sys.argv[2] == "codex":
+            cmd_onboard_codex()
+        else:
+            cmd_onboard()
+    else:
+        print(__doc__)
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

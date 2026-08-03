@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Research"
+  short_description: "Produce cited KB research briefs"
+  default_prompt: "Use $kb-research to create an authoritative Etherfuse research brief from KB and source material."
+policy:
+  allow_implicit_invocation: true

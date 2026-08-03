@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(./kb *)",
+      "Bash(qmd *)",
+      "Bash(python3 scripts/lint_placement.py*)",
+      "Bash(python3 scripts/build_routing_table.py*)"
+    ]
+  },
+  "enabledMcpjsonServers": ["qmd"]
+}

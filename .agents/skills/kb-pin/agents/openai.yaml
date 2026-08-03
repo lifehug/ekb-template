@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Pin"
+  short_description: "Pin wiki pages to full-source fidelity"
+  default_prompt: "Use $kb-pin to pin or unpin a wiki page for full-source compilation."
+policy:
+  allow_implicit_invocation: true

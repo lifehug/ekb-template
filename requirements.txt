@@ -1,0 +1,22 @@
+# EKB — Python dependencies for ingest + compile pipeline
+# Install with: pip install -r requirements.txt
+
+# Gmail integration
+google-api-python-client>=2.0.0
+google-auth-httplib2>=0.1.0
+google-auth-oauthlib>=0.8.0
+
+# Anthropic (classifier + compile LLM calls)
+anthropic>=0.20.0
+
+# OpenAI-compatible client (xAI/OpenClaw/OpenAI scout calls)
+openai>=1.0.0
+
+# YAML parsing
+pyyaml>=6.0
+
+# Slack (if using Slack source)
+slack-sdk>=3.0.0
+
+# HTTP client (used by anthropic + others)
+httpx>=0.24.0

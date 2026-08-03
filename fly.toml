@@ -1,0 +1,27 @@
+app = "your-ekb-app"
+primary_region = "dfw"
+
+[build]
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  # "suspend" snapshots RAM instead of a full power-off, so the first request
+  # after idle resumes from a snapshot (embedding model already loaded) rather
+  # than paying a cold container boot + firebase-admin init + scanWiki() + model
+  # load. No always-on cost — the machine still stops paying when idle.
+  auto_stop_machines = "suspend"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ['app']
+
+[env]
+  PORT = "8080"
+  NODE_ENV = "production"
+
+[vm]
+  # 1GB so qmd vsearch can load the 333MB embedding model to embed queries at
+  # runtime (512MB OOM'd). Bump cpus / use a perf VM if query latency is too high.
+  memory = "1gb"
+  cpu_kind = "shared"
+  cpus = 1

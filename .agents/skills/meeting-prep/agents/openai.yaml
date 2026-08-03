@@ -1,0 +1,6 @@
+interface:
+  display_name: "Meeting Prep"
+  short_description: "Prepare briefs for upcoming meetings"
+  default_prompt: "Use $meeting-prep to build a focused briefing for an upcoming Etherfuse meeting."
+policy:
+  allow_implicit_invocation: true

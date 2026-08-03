@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Classify"
+  short_description: "Check files for access-tier fit"
+  default_prompt: "Use $kb-classify to verify whether recent knowledge files are in the right access tier."
+policy:
+  allow_implicit_invocation: true

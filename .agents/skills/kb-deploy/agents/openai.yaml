@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Deploy"
+  short_description: "Deploy the EKB Explorer to Fly"
+  default_prompt: "Use $kb-deploy to ship the current EKB Explorer state to production."
+policy:
+  allow_implicit_invocation: true

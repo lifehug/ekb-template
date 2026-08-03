@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Re-index"
+  short_description: "Refresh keyword and semantic search indexes"
+  default_prompt: "Use $kb-reindex to refresh QMD search indexes and verify that search results are current."
+policy:
+  allow_implicit_invocation: true

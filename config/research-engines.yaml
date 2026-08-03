@@ -1,0 +1,100 @@
+# Research Engine Registry — config/research-engines.yaml
+#
+# Every research engine (anything that goes out to learn something and stores
+# it in the EKB) MUST be registered here. The registry is what makes output
+# paths computable, trust defaults explicit, and compliance lintable:
+#   python3 scripts/research.py --lint <engine|all>
+#
+# Engines deposit ONLY through lib/deposit.py (see config/research-contract.md).
+# New engines: run the /new-research-engine skill — it scaffolds all of this.
+#
+# Fields:
+#   team:          owning team (shared | cmo | cto | sales | cfo | ceo).
+#                  Determines the computed output location and tier:
+#                    shared → shared/research/ (+ raw/), general tier
+#                    <team> → teams/<team>/docs/research/<engine>/ (+ raw/)
+#   kind:          skill | script | skill+script  (skill+script is the default
+#                  shape — script for cron, skill wrapping it for desktop)
+#   entry:         the script path (if any)
+#   skill:         the skill path (if any)
+#   deposits_raw:  true if the engine stores fetched context verbatim;
+#                  false is a DECLARED exemption (e.g. high-volume social
+#                  feeds where only the briefing is deposited, with
+#                  source_ref URLs)
+#   trust_default: source_trust for the engine's briefs — set at creation
+#                  time, confirmed by the user
+#   description:   one line, for humans and lint output
+
+engines:
+  xscout:
+    team: cmo
+    kind: skill+script
+    entry: teams/cmo/skills/xscout/run.py
+    skill: .agents/skills/xscout
+    deposits_raw: false
+    trust_default: reported
+    description: Daily X/Twitter engagement opportunities and draft replies in Dave's voice
+
+  linkedin-scout:
+    team: cmo
+    kind: skill+script
+    entry: teams/cmo/skills/linkedin-scout/run.py
+    skill: .agents/skills/linkedin-scout
+    deposits_raw: false
+    trust_default: reported
+    description: MWF LinkedIn engagement opportunities and draft replies in Dave's voice
+
+  meeting-prep:
+    team: sales
+    kind: skill
+    skill: .agents/skills/meeting-prep
+    deposits_raw: true
+    trust_default: authoritative
+    description: Pre-meeting company research and context briefs (calendar, Gmail, Fireflies, Slack, web)
+
+  meeting-followup:
+    team: sales
+    kind: skill
+    skill: .agents/skills/meeting-followup
+    deposits_raw: true
+    trust_default: authoritative
+    description: Post-meeting follow-up — extract content + action items from a transcript, save to EKB + reindex, update the Linear lead, draft a follow-up message
+
+  kb-research:
+    team: shared
+    kind: skill+script
+    entry: scripts/research.py
+    skill: .claude/skills/kb-research
+    cron: cron/research.sh
+    deposits_raw: true
+    trust_default: authoritative
+    description: Generic web-first question answering (team queue + per-machine queue)
+
+  fresh:
+    team: shared
+    kind: skill+script
+    entry: scripts/fresh.py
+    skill: .agents/skills/kb-fresh
+    cron: cron/fresh.sh
+    deposits_raw: true
+    trust_default: authoritative
+    description: "Current volatile Etherfuse market data: Stablebond APYs, TVL, and reference rates"
+
+  upgrade:
+    team: shared
+    kind: skill+script
+    entry: scripts/upgrade.py
+    skill: .claude/skills/kb-upgrade
+    cron: cron/upgrade.sh
+    deposits_raw: true
+    trust_default: corroborated
+    description: "Hunt corroborating sources for low-trust wiki pages so the next compile can raise their trust"
+
+  due-diligence:
+    team: cfo
+    kind: skill+script
+    entry: teams/cfo/skills/due-diligence/run.py
+    skill: .claude/skills/due-diligence
+    deposits_raw: true
+    trust_default: authoritative
+    description: "Answer external partner/investor DD questionnaires from the EKB (recency- and trust-biased, color-coded confidence, EKB citations); render a plain-white internal analysis PDF + an editable client .docx; on completion render a branded client PDF and save finalized answers as a reusable DD source of truth (self-healing loop)"

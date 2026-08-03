@@ -1,0 +1,6 @@
+interface:
+  display_name: "Due Diligence"
+  short_description: "Answer a partner/investor DD questionnaire from the EKB"
+  default_prompt: "Use $due-diligence to answer this due-diligence questionnaire from the EKB — produce the internal analysis PDF (color-coded confidence + references) and the editable client Word doc, then finalize on done."
+policy:
+  allow_implicit_invocation: true

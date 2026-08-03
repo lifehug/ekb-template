@@ -1,0 +1,35 @@
+# Research Queue — copy to research-queue.yaml (gitignored, per-machine)
+#
+# OpenClaw processes this nightly via cron/research.sh (Dave's machine, 2:45 AM).
+# For interactive research with full web/MCP access, use /kb-research in Claude Code.
+#
+# Source options: web, ekb, google-drive, fireflies, gmail, linear, slack, telegram, attio
+# Note: unattended script (cron) handles web+ekb well. For google-drive/fireflies/etc.
+# use the interactive /kb-research skill which has full MCP tool access.
+
+queue:
+  # Example: competitor landscape
+  - question: "Who are the top 10 tokenized T-bill and sovereign bond providers globally?"
+    sources: [web, ekb]
+    slug: tokenized-tbills-competitive-landscape
+    for: internal
+
+  # Example: yield comparison
+  - question: "What is the current KTB yield and how does it compare to CETES?"
+    sources: [web, ekb]
+    slug: ktb-vs-cetes-yield-comparison
+    for: internal
+
+  # Example: partner research
+  - question: "What other stablecoin programs does Brale run and what are their revenue models?"
+    sources: [web, ekb]
+    slug: brale-stablecoin-partner-landscape
+    for: internal
+
+completed: []
+# Completed items are appended here automatically by scripts/research.py --queue
+# Format:
+# - question: "..."
+#   slug: "..."
+#   output: "shared/research/slug.md"
+#   completed_at: "YYYY-MM-DD"

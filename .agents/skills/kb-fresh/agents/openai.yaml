@@ -1,0 +1,6 @@
+interface:
+  display_name: "Fresh"
+  short_description: "Refresh volatile market data"
+  default_prompt: "Use $kb-fresh to run the Fresh research engine for current Etherfuse yields, TVL, and rates."
+policy:
+  allow_implicit_invocation: true

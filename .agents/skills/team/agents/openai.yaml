@@ -1,0 +1,6 @@
+interface:
+  display_name: "Team"
+  short_description: "Add, edit, delete, and validate EKB teams"
+  default_prompt: "Use $team to manage Etherfuse knowledge base team/access configuration."
+policy:
+  allow_implicit_invocation: true

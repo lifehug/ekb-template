@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Compile"
+  short_description: "Compile raw sources into wiki pages"
+  default_prompt: "Use $kb-compile to update the Etherfuse wiki for a company, market, or concept."
+policy:
+  allow_implicit_invocation: true

@@ -1,0 +1,6 @@
+interface:
+  display_name: "KB Ingest"
+  short_description: "Pull sources into the knowledge base"
+  default_prompt: "Use $kb-ingest to ingest recent source material with reviewable routing decisions."
+policy:
+  allow_implicit_invocation: true

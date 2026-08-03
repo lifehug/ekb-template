@@ -1,0 +1,3305 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Etherfuse Knowledge Base</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<style>
+:root {
+  --accent-yellow: #E4FF3F;
+  --accent-link: #6B8A00;
+  --accent-blue: #1B00C0;
+  --dark: #1A1A1A;
+  --near-black: #070707;
+  --surface: #FFFFFF;
+  --bg: #F2F2F2;
+  --text: #333333;
+  --text-secondary: #4A4A4A;
+  --text-muted: #8E8E8E;
+  --border: #E0E0E0;
+  --success: #22C55E;
+  --success-bg: #DCFCE7;
+  --warning: #F59E0B;
+  --warning-bg: #FEF3C7;
+  --error: #EF4444;
+  --info: #3B82F6;
+  --info-bg: #DBEAFE;
+  --sidebar-w: 240px;
+  --header-h: 56px;
+  --type-company: #1B00C0;
+  --type-concept: #4A4A4A;
+  --type-thesis: #7C3AED;
+  --type-market: #22C55E;
+  --type-person: #1A1A1A;
+}
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  font-family: 'Figtree', -apple-system, sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  line-height: 1.5;
+}
+
+/* --- Header --- */
+.header {
+  position: fixed; top: 0; left: 0; right: 0;
+  height: var(--header-h);
+  background: var(--near-black);
+  display: flex; align-items: center;
+  padding: 0 20px;
+  z-index: 100;
+  gap: 16px;
+}
+
+.header-brand {
+  display: flex; align-items: center; gap: 10px;
+  color: var(--accent-yellow);
+  font-weight: 700; font-size: 15px;
+  letter-spacing: 0.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.header-brand img { height: 28px; }
+.header-mobile-logo { display: none; height: 22px; cursor: pointer; }
+
+.header-nav {
+  display: flex; gap: 4px; margin-left: 16px;
+}
+
+.header-nav button {
+  background: transparent;
+  color: #999;
+  border: none;
+  padding: 6px 14px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  border-radius: 6px;
+  transition: all 0.15s;
+}
+
+.header-nav button:hover { color: #ccc; background: rgba(255,255,255,0.06); }
+.header-nav button.active { color: var(--accent-yellow); background: rgba(228,255,63,0.08); }
+
+.search-wrap {
+  flex: 1; max-width: 420px; margin-left: auto;
+  position: relative;
+}
+
+.search-wrap input {
+  width: 100%;
+  padding: 8px 14px 8px 36px;
+  background: rgba(255,255,255,0.08);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  color: #fff;
+  font-family: inherit;
+  font-size: 13px;
+  outline: none;
+  transition: border 0.15s;
+}
+
+.search-wrap input::placeholder { color: #666; }
+.search-wrap input:focus { border-color: var(--accent-yellow); background: rgba(255,255,255,0.12); }
+
+.search-icon {
+  position: absolute; left: 11px; top: 50%; transform: translateY(-50%);
+  color: #666; font-size: 14px; pointer-events: none;
+}
+
+.search-results {
+  position: absolute; top: 100%; left: 0; right: 0;
+  background: var(--near-black);
+  border: 1px solid rgba(255,255,255,0.1);
+  border-radius: 8px;
+  margin-top: 4px;
+  max-height: 360px;
+  overflow-y: auto;
+  display: none;
+  box-shadow: 0 8px 24px rgba(0,0,0,0.4);
+}
+
+.search-results.open { display: block; }
+
+.search-result {
+  padding: 10px 14px;
+  cursor: pointer;
+  display: flex; align-items: center; gap: 10px;
+  border-bottom: 1px solid rgba(255,255,255,0.05);
+  transition: background 0.1s;
+}
+
+.search-result:hover, .search-result.selected { background: rgba(255,255,255,0.06); }
+
+.search-result .type-dot {
+  width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
+}
+
+.search-result .sr-title { color: #eee; font-size: 13px; font-weight: 500; }
+.search-result .sr-snippet { color: #777; font-size: 11px; margin-top: 2px; }
+
+/* --- Layout --- */
+.layout {
+  display: flex;
+  margin-top: var(--header-h);
+  min-height: calc(100vh - var(--header-h));
+}
+
+/* --- Sidebar --- */
+.sidebar {
+  width: var(--sidebar-w);
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+  overflow-y: auto;
+  position: fixed;
+  top: var(--header-h);
+  bottom: 0;
+  left: 0;
+  padding: 12px 0;
+  display: none;
+}
+
+.sidebar-group { margin-bottom: 8px; }
+
+.sidebar-group-header {
+  padding: 6px 16px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  color: var(--text-muted);
+  display: flex; align-items: center; justify-content: space-between;
+  cursor: pointer;
+  user-select: none;
+  transition: color 0.1s;
+}
+
+.sidebar-group-header:hover { color: var(--text-secondary); }
+
+.sidebar-group-header .count {
+  background: var(--bg);
+  padding: 1px 6px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 600;
+}
+
+.sidebar-group-header.active {
+  color: var(--accent-yellow);
+}
+
+.sidebar-group-main {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.sidebar-group-title:hover {
+  color: var(--text-primary);
+}
+
+.sidebar-group-header .chevron {
+  display: inline-block;
+  font-size: 10px;
+  transition: transform 0.15s;
+  margin-right: 4px;
+  cursor: pointer;
+}
+
+.sidebar-group .chevron { transform: rotate(0deg); }
+.sidebar-group.collapsed .chevron { transform: rotate(-90deg); }
+.sidebar-group.collapsed .sidebar-items { display: none; }
+
+.sidebar-item {
+  padding: 5px 16px 5px 20px;
+  font-size: 13px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border-left: 3px solid transparent;
+  transition: all 0.1s;
+}
+
+.sidebar-item:hover { background: var(--bg); color: var(--text); }
+.sidebar-item.active { border-left-color: var(--accent-blue); color: var(--accent-blue); font-weight: 600; background: rgba(27,0,200,0.03); }
+
+.sidebar-item .stage-dot {
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  margin-right: 6px;
+}
+
+.sidebar-filter {
+  padding: 8px 16px;
+  margin-bottom: 4px;
+}
+
+.sidebar-filter input {
+  width: 100%;
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 12px;
+  outline: none;
+}
+
+.sidebar-filter input:focus { border-color: var(--accent-blue); }
+
+/* --- Main --- */
+.main {
+  flex: 1;
+  margin-left: var(--sidebar-w);
+  padding: 24px 32px;
+  max-width: 900px;
+  display: none;
+}
+
+/* --- Linear link badge --- */
+.badge-linear {
+  background: rgba(99,91,255,0.1);
+  color: #635BFF;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.badge-linear:hover { background: rgba(99,91,255,0.18); }
+
+/* --- Search View --- */
+.search-view {
+  position: fixed;
+  top: var(--header-h);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 40px 24px;
+  overflow-y: auto;
+  background: var(--bg);
+}
+
+.search-view-inner {
+  max-width: 720px;
+  margin: 0 auto;
+}
+
+.sv-header {
+  text-align: center;
+  margin-bottom: 28px;
+}
+
+.sv-logo { display: block; width: 100%; max-width: 360px; height: auto; margin: 0 auto 16px; }
+.sv-header h2 { font-size: 22px; font-weight: 700; color: var(--dark); margin-bottom: 4px; }
+.sv-header p { font-size: 14px; color: var(--text-muted); }
+
+.sv-input-wrap {
+  display: flex; gap: 8px;
+  margin-bottom: 20px;
+}
+
+.sv-input-wrap input {
+  flex: 1;
+  padding: 12px 16px;
+  border: 2px solid var(--border);
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 15px;
+  outline: none;
+  transition: border 0.15s;
+}
+
+.sv-input-wrap input:focus { border-color: var(--accent-blue); }
+
+.sv-input-wrap button {
+  padding: 12px 24px;
+  background: var(--near-black);
+  color: var(--accent-yellow);
+  border: none;
+  border-radius: 10px;
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: opacity 0.15s;
+}
+
+.sv-input-wrap button:hover { opacity: 0.85; }
+.sv-input-wrap button:disabled { opacity: 0.5; cursor: default; }
+
+.sv-status {
+  font-size: 13px;
+  color: var(--text-muted);
+  margin-bottom: 12px;
+  min-height: 20px;
+}
+
+.sv-status .spinner {
+  display: inline-block;
+  width: 12px; height: 12px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent-blue);
+  border-radius: 50%;
+  animation: spin 0.6s linear infinite;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.sv-answer {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 20px 24px;
+  margin-bottom: 20px;
+  display: none;
+}
+
+.sv-answer.visible { display: block; }
+
+.sv-answer .md-body h1 { display: none; }
+.sv-answer .md-body h2 { font-size: 16px; margin: 16px 0 8px; border: none; padding: 0; }
+.sv-answer .md-body h3 { font-size: 14px; margin: 12px 0 6px; }
+.sv-answer .md-body p { font-size: 14px; margin-bottom: 8px; }
+.sv-answer .md-body ul, .sv-answer .md-body ol { font-size: 14px; }
+.sv-answer .md-body table { font-size: 12px; }
+
+/* --- Mission View --- */
+.mission-view {
+  position: fixed;
+  top: var(--header-h);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 36px 32px;
+  overflow-y: auto;
+  display: none;
+  background: var(--bg);
+}
+
+.mission-inner {
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+.mission-header {
+  margin-bottom: 28px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.mission-header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--dark);
+  margin-bottom: 8px;
+}
+
+.mission-header p {
+  max-width: 680px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.mission-source-note {
+  margin-top: 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.mission-section {
+  margin-bottom: 36px;
+  padding-bottom: 28px;
+  border-bottom: 1px solid var(--border);
+}
+
+.mission-section:last-child {
+  border-bottom: none;
+}
+
+.mission-section-title {
+  font-size: 20px;
+  font-weight: 700;
+  color: var(--dark);
+  margin-bottom: 4px;
+}
+
+.mission-section-desc {
+  color: var(--text-secondary);
+  font-size: 13px;
+  margin-bottom: 4px;
+}
+
+.mission-source-path {
+  color: var(--text-muted);
+  font-family: 'Space Mono', monospace;
+  font-size: 11px;
+  margin-bottom: 14px;
+}
+
+.mission-error {
+  color: var(--error);
+  font-size: 14px;
+}
+
+/* --- Synthesis View --- */
+.synthesis-view {
+  position: fixed;
+  top: var(--header-h);
+  left: 0;
+  right: 0;
+  bottom: 0;
+  padding: 36px 32px;
+  overflow-y: auto;
+  display: none;
+  background: var(--bg);
+}
+
+.synthesis-inner {
+  max-width: 920px;
+  margin: 0 auto;
+}
+
+.synthesis-header {
+  margin-bottom: 22px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.synthesis-header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--dark);
+  margin-bottom: 6px;
+}
+
+.synthesis-header p {
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.synthesis-toolbar {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.synthesis-filter {
+  flex: 1;
+  min-width: 0;
+}
+
+.synthesis-filter input {
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 14px;
+  outline: none;
+}
+
+.synthesis-filter input:focus { border-color: var(--accent-link); }
+
+.synthesis-count {
+  color: var(--text-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.synthesis-list {
+  display: grid;
+  gap: 10px;
+}
+
+.synthesis-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 14px 16px;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+.synthesis-card:hover {
+  border-color: var(--accent-blue);
+  transform: translateY(-1px);
+}
+
+.synthesis-card-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+}
+
+.synthesis-card-meta {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+
+.synthesis-pill {
+  padding: 3px 8px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.synthesis-empty {
+  color: var(--text-muted);
+  font-size: 14px;
+  padding: 18px 0;
+}
+
+.sv-refs-header {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.sv-ref-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 16px;
+  margin-bottom: 8px;
+  cursor: pointer;
+  transition: border-color 0.15s;
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+}
+
+.sv-ref-card:hover { border-color: var(--accent-blue); }
+
+.sv-ref-score {
+  flex-shrink: 0;
+  width: 40px;
+  text-align: center;
+}
+
+.sv-ref-score-num {
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.sv-ref-score-bar {
+  height: 3px;
+  border-radius: 2px;
+  margin-top: 4px;
+}
+
+.sv-ref-body { flex: 1; min-width: 0; }
+
+.sv-ref-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sv-ref-snippet {
+  font-size: 12px;
+  color: var(--text-muted);
+  margin-top: 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.sv-ref-path {
+  font-size: 11px;
+  color: #aaa;
+  margin-top: 4px;
+  font-family: 'Space Mono', monospace;
+}
+
+.sv-ref-wiki-link {
+  font-size: 11px;
+  color: var(--accent-link);
+  margin-top: 4px;
+  cursor: pointer;
+}
+
+.sv-ref-wiki-link:hover { text-decoration: underline; }
+
+/* --- Badges --- */
+.badges { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+
+.badge {
+  display: inline-flex; align-items: center;
+  padding: 3px 10px;
+  border-radius: 12px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+}
+
+.badge-stage { background: var(--info-bg); color: #1D4ED8; }
+.badge-type { background: var(--bg); color: var(--text-secondary); }
+.badge-pin { background: var(--warning-bg, #FEF3C7); color: #92400E; }
+.pin-dot { margin-left: 5px; font-size: 10px; }
+.badge-updated { background: var(--bg); color: var(--text-muted); }
+.badge-sources { background: var(--bg); color: var(--text-muted); }
+.badge-priority-urgent { background: #FEE2E2; color: #B91C1C; }
+.badge-priority-high { background: #FEF3C7; color: #B45309; }
+.badge-priority-medium { background: var(--info-bg); color: #1D4ED8; }
+.badge-priority-low { background: var(--bg); color: var(--text-muted); }
+
+/* Source-trust chip: green=high, grey=medium, orange=low. Clickable → rationale. */
+.badge-trust { cursor: pointer; gap: 5px; }
+.badge-trust::before { content: ''; width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.badge-trust-high { background: var(--success-bg); color: #15803D; }
+.badge-trust-high::before { background: var(--success); }
+.badge-trust-medium { background: var(--bg); color: var(--text-muted); }
+.badge-trust-medium::before { background: var(--text-muted); }
+.badge-trust-low { background: var(--warning-bg); color: #B45309; }
+.badge-trust-low::before { background: var(--warning); }
+
+/* --- Page content --- */
+.page-title {
+  font-size: 28px;
+  font-weight: 700;
+  color: var(--dark);
+  margin-bottom: 16px;
+  line-height: 1.2;
+}
+
+.page-summary {
+  border-left: 3px solid var(--accent-yellow);
+  background: rgba(228,255,63,0.06);
+  padding: 12px 16px;
+  margin-bottom: 24px;
+  font-size: 14px;
+  color: var(--text-secondary);
+  border-radius: 0 6px 6px 0;
+}
+
+/* --- Markdown body --- */
+.md-body h1 { display: none; }
+.md-body h2 { font-size: 18px; font-weight: 700; color: var(--dark); margin: 28px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--border); }
+.md-body h3 { font-size: 15px; font-weight: 700; color: var(--text); margin: 20px 0 8px; }
+.md-body h4 { font-size: 13px; font-weight: 700; color: var(--text-secondary); margin: 16px 0 6px; }
+.md-body p { margin-bottom: 10px; font-size: 14px; }
+.md-body ul, .md-body ol { margin: 0 0 12px 20px; font-size: 14px; }
+.md-body li { margin-bottom: 4px; }
+.md-body strong { font-weight: 600; }
+.md-body a { color: var(--accent-link); text-decoration: none; }
+.md-body a:hover { text-decoration: underline; }
+
+.md-body table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 12px 0 16px;
+  font-size: 13px;
+}
+
+.md-body th {
+  background: var(--near-black);
+  color: var(--accent-yellow);
+  padding: 8px 12px;
+  text-align: left;
+  font-weight: 600;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+}
+
+.md-body td {
+  padding: 7px 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.md-body tr:hover td { background: rgba(0,0,0,0.015); }
+
+.md-body blockquote {
+  border-left: 3px solid var(--border);
+  padding: 8px 14px;
+  margin: 10px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  background: var(--bg);
+  border-radius: 0 6px 6px 0;
+}
+
+.md-body blockquote.warning {
+  border-left-color: var(--warning);
+  background: var(--warning-bg);
+  color: #92400E;
+}
+
+.md-body code {
+  font-family: 'Space Mono', monospace;
+  font-size: 12px;
+  background: var(--bg);
+  padding: 2px 5px;
+  border-radius: 3px;
+}
+
+.md-body pre {
+  background: var(--near-black);
+  color: #eee;
+  padding: 14px 16px;
+  border-radius: 8px;
+  overflow-x: auto;
+  margin: 12px 0;
+  font-size: 12px;
+}
+
+.md-body pre code { background: none; padding: 0; color: inherit; }
+.md-body hr { border: none; border-top: 1px solid var(--border); margin: 20px 0; }
+
+/* --- Wiki links --- */
+a.wiki-link {
+  color: var(--accent-link);
+  text-decoration: none;
+  border-bottom: 1px dashed rgba(27,0,200,0.3);
+  cursor: pointer;
+}
+
+a.wiki-link:hover { border-bottom-style: solid; color: var(--accent-yellow); }
+
+/* --- Citations (Wikipedia-style numbered) --- */
+sup.cite { font-size: 0.7em; line-height: 0; vertical-align: super; }
+sup.cite a {
+  color: var(--accent-link); text-decoration: none; cursor: pointer;
+  padding: 0 1px; font-weight: 600;
+}
+sup.cite a:hover { text-decoration: underline; }
+span.citation-needed { color: var(--warning); font-size: 0.8em; font-style: italic; }
+
+/* --- References section --- */
+.references-section {
+  margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border);
+}
+.references-section h3 {
+  font-size: 12px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 1px; color: var(--text-muted); margin-bottom: 12px;
+}
+.references-section ol {
+  list-style: none; padding: 0; margin: 0; counter-reset: ref-counter;
+}
+.references-section li {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 4px 0; font-size: 0.85rem; color: var(--text-secondary);
+}
+.references-section li:target { background: var(--info-bg); border-radius: 4px; padding: 4px 6px; margin: -4px -6px; }
+.ref-num {
+  font-weight: 700; color: var(--accent-link); min-width: 24px;
+  font-size: 0.8rem; flex-shrink: 0;
+}
+.ref-title {
+  color: var(--text-secondary); cursor: pointer; text-decoration: none;
+  font-family: 'Space Mono', monospace; font-size: 0.8rem;
+}
+.ref-title:hover { color: var(--accent-link); text-decoration: underline; }
+.ref-title.external::after { content: ' ↗'; font-size: 0.8em; color: var(--text-muted); }
+
+/* --- Raw source modal --- */
+.raw-modal-overlay {
+  position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0,0,0,0.5); z-index: 200;
+  display: flex; align-items: center; justify-content: center;
+}
+.raw-modal {
+  background: var(--surface); border-radius: 12px;
+  max-width: 800px; width: 90%; max-height: 80vh;
+  display: flex; flex-direction: column; box-shadow: 0 16px 48px rgba(0,0,0,0.3);
+}
+.raw-modal-header {
+  padding: 16px 20px; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; justify-content: space-between;
+}
+.raw-modal-header h3 { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+.raw-modal-header .raw-path { font-size: 0.75rem; color: var(--text-muted); font-family: 'Space Mono', monospace; }
+.raw-modal-header button {
+  background: none; border: none; font-size: 1.2rem; cursor: pointer; color: var(--text-muted); padding: 4px 8px;
+}
+.raw-modal-header button:hover { color: var(--text); }
+.raw-modal-provenance {
+  padding: 8px 20px; background: var(--bg); font-size: 0.8rem; color: var(--text-secondary);
+  border-bottom: 1px solid var(--border);
+}
+.raw-modal-provenance strong { color: var(--text); }
+.raw-modal-body {
+  padding: 20px; overflow-y: auto; flex: 1;
+}
+.raw-modal-body .md-body { font-size: 0.9rem; }
+
+/* --- Related tags --- */
+.related-section { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--border); }
+.related-section h3 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 10px; }
+
+.related-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.related-tag {
+  display: inline-flex; align-items: center; gap: 4px;
+  padding: 4px 12px;
+  border-radius: 14px;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.15s;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-secondary);
+}
+
+.related-tag:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+.related-tag .tag-dot { width: 6px; height: 6px; border-radius: 50%; }
+
+/* --- Connection graph --- */
+.graph-section { margin-top: 24px; }
+.graph-section h3 { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 1px; color: var(--text-muted); margin-bottom: 10px; }
+
+.graph-svg {
+  width: 100%;
+  height: 240px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.graph-svg text {
+  font-family: 'Figtree', sans-serif;
+  font-size: 11px;
+  fill: var(--text-secondary);
+}
+
+.graph-svg .node { cursor: pointer; }
+.graph-svg .node:hover circle { opacity: 0.8; }
+.graph-svg .edge { stroke: var(--border); stroke-width: 1.5; }
+.graph-svg .edge-shared { stroke-dasharray: 4 3; stroke: #ccc; stroke-width: 1; }
+
+/* --- Empty state --- */
+.empty-state {
+  display: flex; flex-direction: column; align-items: center;
+  padding-top: 48px;
+  color: var(--text-muted);
+  text-align: center;
+}
+
+.empty-state h2 { font-size: 20px; color: var(--text); margin-bottom: 8px; }
+.empty-state p { font-size: 14px; max-width: 400px; }
+
+/* --- Top 10 Card --- */
+.top10-card {
+  margin-top: 32px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 20px 24px;
+  max-width: 560px;
+  width: 100%;
+  text-align: left;
+  display: none;
+}
+
+.top10-card.visible { display: block; }
+
+.top10-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 16px;
+}
+
+.top10-header h3 {
+  font-size: 15px; font-weight: 700; color: var(--text);
+  display: flex; align-items: center; gap: 8px;
+}
+
+.top10-header .top10-date {
+  font-size: 11px; color: var(--text-muted); font-weight: 400;
+}
+
+.top10-list { list-style: none; padding: 0; margin: 0; }
+
+.top10-item {
+  display: flex; align-items: baseline; gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--border);
+  cursor: pointer;
+  transition: background 0.1s;
+  border-radius: 4px;
+  padding-left: 4px; padding-right: 4px;
+}
+
+.top10-item:last-child { border-bottom: none; }
+.top10-item:hover { background: var(--bg); }
+
+.top10-rank {
+  font-size: 12px; font-weight: 700; color: var(--accent-blue);
+  min-width: 20px; text-align: right;
+}
+
+.top10-name { font-size: 13px; font-weight: 600; color: var(--text); }
+
+.top10-desc {
+  font-size: 12px; color: var(--text-muted);
+  flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+.top10-segment {
+  font-size: 10px; font-weight: 600; padding: 2px 8px;
+  border-radius: 10px; background: var(--info-bg); color: #1D4ED8;
+  white-space: nowrap;
+}
+
+/* --- Scrollbar --- */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: #ccc; border-radius: 3px; }
+::-webkit-scrollbar-thumb:hover { background: #aaa; }
+
+/* --- Login screen (shown until a valid @etherfuse.com / @etherfuse.io user signs in) --- */
+#login-screen {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: var(--near-black);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+}
+.login-box {
+  text-align: center;
+  color: white;
+  max-width: 360px;
+  padding: 40px;
+}
+.login-box h1 {
+  font-size: 1.8rem;
+  font-weight: 300;
+  margin-bottom: 8px;
+  color: white;
+}
+.login-box .subtitle {
+  color: #999;
+  margin-bottom: 32px;
+  font-size: 0.95rem;
+}
+.login-box .google-btn {
+  background: white;
+  color: #333;
+  border: none;
+  padding: 12px 24px;
+  border-radius: 6px;
+  font-size: 1rem;
+  font-weight: 500;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  transition: background 0.15s;
+}
+.login-box .google-btn:hover { background: #f5f5f5; }
+.login-box .error {
+  color: #ff6b6b;
+  margin-top: 16px;
+  font-size: 0.9rem;
+  display: none;
+}
+.user-info { color: var(--text-muted); font-size: 0.85rem; margin-right: 10px; }
+.signout-link { color: var(--accent-blue); font-size: 0.85rem; cursor: pointer; text-decoration: none; }
+.signout-link:hover { text-decoration: underline; }
+
+/* --- User Avatar --- */
+.user-avatar {
+  width: 34px; height: 34px;
+  border-radius: 50%;
+  background: var(--accent-yellow);
+  color: var(--near-black);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 12px; font-weight: 700;
+  cursor: pointer; flex-shrink: 0;
+  transition: opacity 0.15s;
+  text-transform: uppercase;
+  margin-left: auto;
+}
+.user-avatar:hover { opacity: 0.85; }
+.user-avatar.active { box-shadow: 0 0 0 2px var(--accent-yellow), 0 0 0 4px rgba(228,255,63,0.3); }
+
+/* --- Settings View --- */
+.settings-view {
+  position: fixed; top: var(--header-h); left: 0; right: 0; bottom: 0;
+  padding: 40px 24px; overflow-y: auto; display: none; background: var(--bg);
+}
+.settings-inner { max-width: 640px; margin: 0 auto; }
+.settings-section { margin-bottom: 32px; }
+.settings-section h2 { font-size: 1.1rem; font-weight: 600; color: var(--text); margin-bottom: 16px; }
+
+/* Profile card */
+.profile-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px; padding: 20px;
+}
+.profile-header { display: flex; align-items: center; gap: 16px; margin-bottom: 16px; }
+.profile-avatar {
+  width: 52px; height: 52px; border-radius: 50%;
+  background: var(--accent-yellow); color: var(--near-black);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 18px; font-weight: 700; text-transform: uppercase; flex-shrink: 0;
+}
+.profile-name { font-size: 1rem; font-weight: 600; color: var(--text); }
+.profile-email { font-size: 0.85rem; color: var(--text-muted); }
+.profile-roles { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.profile-roles-label { font-size: 0.85rem; color: var(--text-secondary); margin-right: 4px; }
+.profile-actions { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border); }
+
+/* Role badges (read-only, in profile) */
+.role-badge {
+  display: inline-block; padding: 3px 10px; border-radius: 12px;
+  font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.5px;
+  background: var(--info-bg); color: var(--info);
+}
+.role-badge.admin { background: rgba(228,255,63,0.15); color: #7a8a00; }
+
+/* Admin section */
+.admin-section h2 { display: flex; align-items: center; gap: 8px; }
+.user-row {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 14px 18px; margin-bottom: 8px;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.user-row-info { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.user-row-avatar {
+  width: 36px; height: 36px; border-radius: 50%;
+  background: var(--border); color: var(--text-muted);
+  display: flex; align-items: center; justify-content: center;
+  font-size: 11px; font-weight: 700; text-transform: uppercase; flex-shrink: 0;
+}
+.user-row-name { font-size: 0.9rem; font-weight: 600; color: var(--text); }
+.user-row-email { font-size: 0.8rem; color: var(--text-muted); }
+.user-row-last { font-size: 0.7rem; color: var(--text-muted); }
+.user-row-controls { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+.role-toggles { display: flex; gap: 4px; }
+
+/* Role pills (clickable toggles in admin) */
+.role-pill {
+  padding: 4px 10px; border-radius: 12px; border: 1px solid var(--border);
+  background: transparent; color: var(--text-muted);
+  font-family: inherit; font-size: 0.7rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.3px;
+  cursor: pointer; transition: all 0.15s;
+}
+.role-pill:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+.role-pill.active { background: var(--accent-blue); color: white; border-color: var(--accent-blue); }
+.admin-pill {
+  padding: 4px 10px; border-radius: 12px; border: 1px solid var(--border);
+  background: transparent; color: var(--text-muted);
+  font-family: inherit; font-size: 0.7rem; font-weight: 600;
+  text-transform: uppercase; letter-spacing: 0.3px;
+  cursor: pointer; transition: all 0.15s; margin-left: 8px;
+}
+.admin-pill:hover { border-color: #7a8a00; color: #7a8a00; }
+.admin-pill.active { background: var(--accent-yellow); color: var(--near-black); border-color: var(--accent-yellow); }
+.admin-pill.locked { opacity: 0.7; cursor: not-allowed; }
+
+/* View-as bar */
+.view-as-bar {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 18px; margin-bottom: 16px;
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.view-as-bar label { font-size: 0.85rem; font-weight: 600; color: var(--text-secondary); }
+.view-as-bar select {
+  padding: 5px 10px; border: 1px solid var(--border); border-radius: 6px;
+  font-family: inherit; font-size: 0.85rem; background: var(--bg); color: var(--text);
+}
+.view-as-bar button {
+  padding: 5px 14px; border: 1px solid var(--border); border-radius: 6px;
+  font-family: inherit; font-size: 0.8rem; font-weight: 500;
+  cursor: pointer; background: var(--surface); color: var(--text); transition: all 0.15s;
+}
+.view-as-bar button:hover { border-color: var(--accent-blue); color: var(--accent-blue); }
+
+/* View-as banner */
+.view-as-banner {
+  position: fixed; top: var(--header-h); left: 0; right: 0;
+  background: var(--warning-bg); color: #92400e;
+  padding: 6px 20px; font-size: 0.8rem; font-weight: 500;
+  display: none; align-items: center; gap: 10px; z-index: 99;
+}
+.view-as-banner.active { display: flex; }
+.view-as-banner button {
+  padding: 2px 10px; border: 1px solid #d97706; border-radius: 4px;
+  background: transparent; color: #92400e; font-family: inherit;
+  font-size: 0.75rem; cursor: pointer; margin-left: auto;
+}
+.view-as-banner button:hover { background: rgba(217,119,6,0.1); }
+
+/* --- Mobile view (hidden on desktop) --- */
+.mobile-view { display: none; }
+.mobile-toggle {
+  display: flex; justify-content: center; margin-bottom: 20px;
+  background: var(--border); border-radius: 8px; padding: 3px; gap: 2px;
+}
+.mobile-toggle button {
+  flex: 1; padding: 8px 0; border: none; border-radius: 6px;
+  font-family: inherit; font-size: 13px; font-weight: 600;
+  cursor: pointer; background: transparent; color: var(--text-muted);
+  transition: all 0.15s;
+}
+.mobile-toggle button.active {
+  background: var(--accent-yellow); color: var(--near-black);
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+}
+.mobile-search-box { position: relative; }
+.mobile-search-box input {
+  width: 100%; padding: 12px 14px;
+  border: 1px solid var(--border); border-radius: 8px;
+  font-family: inherit; font-size: 16px; outline: none;
+  background: var(--surface); color: var(--text);
+}
+.mobile-search-box input:focus { border-color: var(--accent-link); }
+.mobile-search-results {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
+  margin-top: 4px; max-height: 300px; overflow-y: auto; display: none;
+  position: absolute; left: 0; right: 0; z-index: 10;
+  box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+}
+.mobile-search-results.open { display: block; }
+.mobile-search-results .m-result {
+  padding: 10px 14px; cursor: pointer; border-bottom: 1px solid var(--border);
+  display: flex; align-items: center; gap: 8px;
+}
+.mobile-search-results .m-result:last-child { border-bottom: none; }
+.mobile-search-results .m-result:active { background: var(--bg); }
+.mobile-search-results .m-result-title { font-size: 14px; font-weight: 500; color: var(--text); }
+.mobile-content { margin-top: 16px; }
+
+/* --- Mobile (≤768px) --- */
+@media (max-width: 768px) {
+  .header { padding: 0 12px; gap: 10px; justify-content: center; }
+  .header-brand { display: none; }
+  .header-mobile-logo { display: block; }
+  .header-nav { display: none; }
+  .search-wrap { display: none; }
+  .user-avatar { display: none; }
+
+  .sidebar { display: none !important; }
+  .main { display: none !important; }
+  .search-view { display: none !important; }
+  .mission-view { display: none !important; }
+  #docs-view { display: none !important; }
+  .synthesis-view { display: none !important; }
+  .settings-view { display: none !important; }
+
+  .mobile-view { display: block; position: fixed; top: var(--header-h); left: 0; right: 0; bottom: 0; padding: 20px 16px; overflow-y: auto; background: var(--bg); }
+
+  .raw-modal { width: 95%; max-height: 90vh; }
+  .references-section li { flex-wrap: wrap; }
+}
+
+/* --- Escalation diff highlights --- */
+.esc-highlight {
+  background: rgba(245, 158, 11, 0.10);
+  border-left: 3px solid var(--warning);
+  padding-left: 10px;
+  border-radius: 0 4px 4px 0;
+  position: relative;
+}
+
+.esc-icon {
+  cursor: pointer;
+  font-size: 13px;
+  margin-left: 6px;
+  opacity: 0.65;
+  transition: opacity 0.15s;
+  vertical-align: middle;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.esc-icon:hover { opacity: 1; }
+
+.esc-popover {
+  position: fixed;
+  background: var(--surface);
+  border: 1px solid var(--warning);
+  border-radius: 8px;
+  padding: 12px 14px;
+  box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  z-index: 200;
+}
+
+.esc-popover-title {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: #92400E;
+  margin-bottom: 8px;
+}
+
+.esc-popover-close {
+  position: absolute;
+  top: 6px; right: 8px;
+  background: none; border: none;
+  cursor: pointer; color: var(--text-muted);
+  font-size: 15px; line-height: 1;
+  padding: 2px 4px;
+}
+.esc-popover-close:hover { color: var(--text); }
+
+.sidebar-item .escalation-dot {
+  display: inline-block;
+  width: 6px; height: 6px;
+  border-radius: 50%;
+  background: var(--warning);
+  margin-left: 4px;
+  flex-shrink: 0;
+  vertical-align: middle;
+  position: relative;
+  top: -1px;
+}
+</style>
+</head>
+<body>
+
+<!-- Init diagnostic banner (fixed to bottom, hidden until needed) -->
+<div id="init-status" style="position:fixed;bottom:0;left:0;right:0;background:#1A1A1A;color:#E4FF3F;font-family:'Space Mono',monospace;font-size:12px;padding:6px 16px;z-index:9998;display:none;"></div>
+
+<!-- Login screen — shown until a valid Etherfuse user signs in -->
+<div id="login-screen">
+  <div class="login-box">
+    <h1>Etherfuse Knowledge Base</h1>
+    <p class="subtitle">Restricted to Etherfuse team members</p>
+    <button class="google-btn" onclick="signInWithGoogle()">
+      <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/><path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/><path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/><path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/></svg>
+      Sign in with Google
+    </button>
+    <p class="error" id="login-error"></p>
+  </div>
+</div>
+
+<div class="header">
+  <div class="header-brand" onclick="showSearchView()">
+    <img src="/assets/logo.png" alt="EF">
+    <span>Knowledge Base</span>
+  </div>
+  <img class="header-mobile-logo" src="/assets/logo-wordmark-yellow.png" alt="Etherfuse" onclick="showSearchView()">
+  <div class="header-nav">
+    <button class="active" id="nav-search" onclick="showSearchView()">Search</button>
+    <button id="nav-wiki" onclick="showWikiView()">Wiki</button>
+    <button id="nav-synthesis" onclick="showSynthesisView()">Synthesis</button>
+    <button id="nav-docs" onclick="showDocsView()">Docs</button>
+    <button id="nav-mission" onclick="showMissionView()">Mission</button>
+  </div>
+  <div class="search-wrap">
+    <span class="search-icon">&#x2315;</span>
+    <input type="text" id="search-input" placeholder="Search wiki..." autocomplete="off">
+    <div class="search-results" id="search-results"></div>
+  </div>
+  <div class="user-avatar" id="user-avatar" onclick="showReviewView()" title="Review &amp; settings">
+    <span id="avatar-initials">--</span>
+  </div>
+</div>
+
+<div class="view-as-banner" id="view-as-banner">
+  Viewing as: <strong id="view-as-label"></strong>
+  <button onclick="resetViewAs()">Exit</button>
+</div>
+
+<div class="layout">
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-filter">
+      <input type="text" id="sidebar-filter" placeholder="Filter pages...">
+    </div>
+    <div id="sidebar-list"></div>
+  </div>
+
+  <div class="mobile-view" id="mobile-view">
+    <div class="mobile-toggle">
+      <button class="active" id="m-toggle-search" onclick="setMobileMode('search')">Search</button>
+      <button id="m-toggle-wiki" onclick="setMobileMode('wiki')">Wiki</button>
+      <button id="m-toggle-synthesis" onclick="setMobileMode('synthesis')">Synthesis</button>
+      <button id="m-toggle-docs" onclick="setMobileMode('docs')">Docs</button>
+      <button id="m-toggle-mission" onclick="setMobileMode('mission')">Mission</button>
+    </div>
+    <div class="mobile-search-box">
+      <input type="text" id="mobile-input" placeholder="Ask a question..." autocomplete="off">
+      <div class="mobile-search-results" id="mobile-results"></div>
+    </div>
+    <div class="mobile-content" id="mobile-content"></div>
+  </div>
+
+  <div class="main" id="main-content">
+    <div class="empty-state" id="empty-state">
+      <h2>Etherfuse Knowledge Base</h2>
+      <p>Select a page from the sidebar or search to get started.</p>
+      <div class="top10-card" id="top10-card">
+        <div class="top10-header">
+          <h3 style="cursor: pointer;" onclick="loadPage('top-10-targets')" title="View full list with scores, rationale, and outreach plans">Top 10 Target Leads →</h3>
+          <span class="top10-date" id="top10-date"></span>
+        </div>
+        <ol class="top10-list" id="top10-list"></ol>
+      </div>
+    </div>
+  </div>
+
+  <div class="search-view" id="search-view">
+    <div class="search-view-inner">
+      <div class="sv-header">
+        <img src="/assets/logo-wordmark-black.png" alt="Etherfuse" class="sv-logo">
+        <h2>Search the Knowledge Base</h2>
+        <p>Ask a question — get an answer with source references</p>
+      </div>
+      <div class="sv-input-wrap">
+        <input type="text" id="sv-input" placeholder="e.g. What is our custody model in Korea?" autocomplete="off">
+        <button id="sv-submit" onclick="submitSearch()">Ask</button>
+      </div>
+      <div id="sv-status" class="sv-status"></div>
+      <div id="sv-answer" class="sv-answer"></div>
+      <div id="sv-refs" class="sv-refs"></div>
+    </div>
+  </div>
+
+  <div class="mission-view" id="mission-view">
+    <div class="mission-inner" id="mission-content"></div>
+  </div>
+
+  <div class="mission-view" id="docs-view">
+    <div class="mission-inner" id="docs-content"></div>
+  </div>
+
+  <div class="synthesis-view" id="synthesis-view">
+    <div class="synthesis-inner" id="synthesis-content"></div>
+  </div>
+
+  <div class="synthesis-view" id="review-view">
+    <div class="synthesis-inner" id="review-content"></div>
+  </div>
+</div>
+
+<script>
+// --- Firebase auth (public client config — security enforced server-side) ---
+// TEMPLATE: replace with your own Firebase web app config and allowed domains.
+const firebaseConfig = {
+  apiKey: "YOUR_FIREBASE_WEB_API_KEY",
+  authDomain: "your-project.firebaseapp.com",
+  projectId: "your-project",
+};
+const ALLOWED_DOMAINS = ['yourcompany.com'];
+function isAllowedDomain(email) {
+  if (!email) return false;
+  return ALLOWED_DOMAINS.includes(email.split('@')[1]);
+}
+
+firebase.initializeApp(firebaseConfig);
+const googleProvider = new firebase.auth.GoogleAuthProvider();
+let currentUser = null;
+
+function shouldUseRedirectSignIn() {
+  const ua = navigator.userAgent || '';
+  const mobileUA = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua);
+  const uaDataMobile = navigator.userAgentData && navigator.userAgentData.mobile;
+  const iPadDesktopUA = navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1;
+  const coarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+  const narrowViewport = window.matchMedia && window.matchMedia('(max-width: 768px)').matches;
+  return Boolean(uaDataMobile || mobileUA || iPadDesktopUA || (coarsePointer && narrowViewport));
+}
+
+function isPopupBlockedError(err) {
+  const message = (err && err.message ? err.message : '').toLowerCase();
+  return err && (
+    err.code === 'auth/popup-blocked' ||
+    err.code === 'auth/operation-not-supported-in-this-environment' ||
+    (message.includes('popup') && message.includes('blocked'))
+  );
+}
+
+// Solana wallet extensions (Phantom, Backpack, Brave Wallet, etc.) wrap window.fetch
+// and crash on non-Solana requests with "Cannot destructure property 'walletStandardRpcClient'
+// of undefined" — Brave Wallet in particular injects into every frame the renderer creates
+// (iframes included), so there's no clean fetch reference anywhere in the page. Workaround:
+//   1. Never call window.fetch from our code — use an XHR-backed helper directly.
+//   2. Never call currentUser.getIdToken() in the request path — Firebase's internal token
+//      refresh uses window.fetch. Cache the token via onIdTokenChanged (a callback; if the
+//      refresh throws inside the wrapper, Firebase just doesn't invoke the callback that
+//      round and the old token keeps working until the server rejects it).
+function _xhrFetch(url, options = {}) {
+  return new Promise((resolve, reject) => {
+    try {
+      const xhr = new XMLHttpRequest();
+      const method = (options.method || 'GET').toUpperCase();
+      xhr.open(method, url, true);
+      if (options.headers) {
+        for (const k of Object.keys(options.headers)) xhr.setRequestHeader(k, options.headers[k]);
+      }
+      xhr.onload = () => {
+        const body = xhr.responseText;
+        resolve({
+          ok: xhr.status >= 200 && xhr.status < 300,
+          status: xhr.status,
+          statusText: xhr.statusText,
+          text: async () => body,
+          json: async () => JSON.parse(body),
+        });
+      };
+      xhr.onerror = () => reject(new TypeError('Network request failed'));
+      xhr.send(options.body || null);
+    } catch (e) { reject(e); }
+  });
+}
+const _origFetch = _xhrFetch;
+
+let _cachedToken = null;
+firebase.auth().onIdTokenChanged(async user => {
+  if (!user) { _cachedToken = null; return; }
+  try { _cachedToken = await user.getIdToken(); } catch (e) { /* wallet wrapper may throw; keep old token */ }
+});
+
+async function apiFetch(url, options = {}) {
+  if (_cachedToken && typeof url === 'string' && url.startsWith('/api')) {
+    options.headers = Object.assign({}, options.headers || {});
+    options.headers['Authorization'] = 'Bearer ' + _cachedToken;
+  }
+  // Admin view-as override — append to content API calls (not admin/me endpoints)
+  if (typeof viewAsLevels === 'string' && viewAsLevels && typeof url === 'string'
+      && url.startsWith('/api') && !url.includes('/api/admin/') && !url.includes('/api/me')) {
+    const sep = url.includes('?') ? '&' : '?';
+    url = url + sep + 'viewAs=' + encodeURIComponent(viewAsLevels);
+  }
+  return _xhrFetch(url, options);
+}
+
+function showLogin() { document.getElementById('login-screen').style.display = 'flex'; }
+function hideLogin() { document.getElementById('login-screen').style.display = 'none'; }
+function showLoginError(msg) {
+  const el = document.getElementById('login-error');
+  el.textContent = msg;
+  el.style.display = 'block';
+}
+
+async function signInWithGoogle() {
+  try {
+    if (shouldUseRedirectSignIn()) {
+      await firebase.auth().signInWithRedirect(googleProvider);
+      return;
+    }
+    const result = await firebase.auth().signInWithPopup(googleProvider);
+    if (!isAllowedDomain(result.user.email)) {
+      await firebase.auth().signOut();
+      showLoginError('Access restricted to Etherfuse team members. ' + result.user.email + ' is not allowed.');
+    }
+  } catch (err) {
+    if (!shouldUseRedirectSignIn() && isPopupBlockedError(err)) {
+      try {
+        await firebase.auth().signInWithRedirect(googleProvider);
+        return;
+      } catch (redirectErr) {
+        err = redirectErr;
+      }
+    }
+    showLoginError('Sign-in failed: ' + err.message);
+  }
+}
+
+async function handleRedirectSignInResult() {
+  try {
+    const result = await firebase.auth().getRedirectResult();
+    if (result && result.user && !isAllowedDomain(result.user.email)) {
+      await firebase.auth().signOut();
+      showLoginError('Access restricted to Etherfuse team members. ' + result.user.email + ' is not allowed.');
+    }
+  } catch (err) {
+    showLogin();
+    showLoginError('Sign-in failed: ' + err.message);
+  }
+}
+
+function signOut() { firebase.auth().signOut(); }
+
+// --- Diagnostic helpers ---
+function setInitStatus(msg) {
+  const el = document.getElementById('init-status');
+  if (el) { el.textContent = msg; el.style.display = 'block'; }
+}
+function clearInitStatus() {
+  const el = document.getElementById('init-status');
+  if (el) el.style.display = 'none';
+}
+
+// --- State ---
+let allPages = [];
+let currentLevels = ['general'];
+let accessRoles = [];
+let currentPage = null;
+let searchIdx = -1;
+let _initialized = false;
+let _initPromise = null;
+let escalationMap = new Map(); // pageId → { pageRel, pageId, title, type, reasons, level }
+let _activePopover = null; // currently open escalation reason popover
+const collapsedGroups = new Set(['company', 'concept', 'thesis', 'market', 'legal', 'compliance', 'person']); // All collapsed by default
+
+async function awaitInitWithTimeout(ms = 3000) {
+  if (!_initPromise) return;
+  await Promise.race([_initPromise, new Promise(r => setTimeout(r, ms))]);
+}
+
+const typeColors = {
+  synthesis: '#A21CAF',
+  company: '#1B00C0', concept: '#4A4A4A', thesis: '#7C3AED', market: '#22C55E',
+  legal: '#EF4444', compliance: '#F59E0B',
+  person: '#1A1A1A', unknown: '#E0E0E0'
+};
+
+const stageColors = {
+  Partners: '#16A34A', Won: '#15803D', Negotiation: '#22C55E', Proposal: '#3B82F6',
+  Discovery: '#F59E0B', Contacted: '#8B5CF6', 'In Progress': '#06B6D4', Nurture: '#6B7280',
+  KYB: '#F97316', Investors: '#6366F1', Event: '#EC4899', Wishlist: '#CBD5E1'
+};
+// Companies not on Linear (no stage) get a neutral black dot, same size/shape.
+const NO_STAGE_COLOR = '#111111';
+
+// --- Init ---
+// NOTE: Renamed from `init` because Phantom's injected script (realms/injected/index.js)
+// defines its own `init` on the page realm. Top-level function declarations in a non-module
+// <script> create legacy globals that share their binding with window.*, so Phantom's later
+// assignment to `window.init` was replacing our function — calls to init() in this file
+// were hitting Phantom's init and throwing "Cannot destructure 'walletStandardRpcClient'".
+async function ekbInit() {
+  _initPromise = (async () => {
+    const [indexRes, escRes] = await Promise.all([
+      apiFetch('/api/index'),
+      apiFetch('/api/escalations').catch(() => null),
+    ]);
+    if (!indexRes.ok) throw new Error('index fetch failed: ' + indexRes.status);
+    const data = await indexRes.json();
+    allPages = Array.isArray(data.pages) ? data.pages : [];
+    currentLevels = Array.isArray(data.levels) ? data.levels : ['general'];
+    if (escRes && escRes.ok) {
+      const escData = await escRes.json();
+      escalationMap = new Map((escData.escalations || []).map(e => [e.pageId, e]));
+    }
+    renderSidebar(allPages);
+    loadTop10();
+  })();
+  await _initPromise;
+
+  // Check URL hash — deep link opens the page (mobile-aware), else default to search
+  routeHash(location.hash.slice(1), false);
+}
+
+async function loadTop10() {
+  try {
+    const res = await apiFetch('/api/page/top-10-targets');
+    if (!res.ok) return;
+    const data = await res.json();
+
+    // Parse the markdown body to extract numbered list items.
+    // Format: `1. **Company Name** — description text [Segment Tag]`
+    // Use an em/en dash (not a regular hyphen) so we don't split inside words
+    // like "Cross-Border".
+    const lines = data.body.split('\n');
+    const items = [];
+    for (const line of lines) {
+      const m = line.match(/^\d+\.\s+\*\*([^*]+)\*\*\s+[—–]\s+(.+)/);
+      if (!m) continue;
+      const name = m[1].trim();
+      let desc = m[2].trim();
+      let segment = '';
+      const segMatch = desc.match(/\[([^\]]+)\]\s*$/);
+      if (segMatch) {
+        segment = segMatch[1];
+        desc = desc.replace(segMatch[0], '').trim();
+      }
+      // Link item to its company wiki page if one exists; otherwise fall back
+      // to the top-10-targets page.
+      const nameSlug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
+      const page = allPages.find(p => p.id === nameSlug || p.title.toLowerCase() === name.toLowerCase());
+      items.push({ name, desc, segment, slug: page ? page.id : 'top-10-targets' });
+    }
+
+    if (!items.length) return;
+
+    const card = document.getElementById('top10-card');
+    const list = document.getElementById('top10-list');
+    const dateEl = document.getElementById('top10-date');
+
+    if (data.meta.updated) {
+      dateEl.textContent = 'Updated ' + data.meta.updated;
+    }
+
+    list.innerHTML = items.slice(0, 10).map((item, i) => `
+      <li class="top10-item" onclick="loadPage('${item.slug}')">
+        <span class="top10-rank">${i + 1}</span>
+        <span class="top10-name">${escHtml(item.name)}</span>
+        <span class="top10-desc">${escHtml(item.desc)}</span>
+        ${item.segment ? `<span class="top10-segment">${escHtml(item.segment)}</span>` : ''}
+      </li>
+    `).join('');
+
+    card.classList.add('visible');
+  } catch (e) {
+    // Top 10 page doesn't exist yet — card stays hidden
+  }
+}
+
+// --- Sidebar ---
+function sectionGuideId(type) {
+  return `__section-${type}`;
+}
+
+function sectionGuideLevel(type) {
+  if (type === 'synthesis') return 'ai';
+  return 'general';
+}
+
+function loadSectionGuide(type) {
+  loadPage(sectionGuideId(type));
+}
+
+function renderSidebar(pages, showEmptyGuides = true) {
+  const groups = {};
+  const groupOrder = ['synthesis', 'company', 'concept', 'thesis', 'market', 'legal', 'compliance', 'person'];
+  const groupLabels = { synthesis: 'Synthesis', company: 'Companies', concept: 'Concepts', thesis: 'Theses', market: 'Markets', legal: 'Legal', compliance: 'Compliance', person: 'People' };
+
+  for (const p of pages) {
+    const g = p.type || 'unknown';
+    if (!groups[g]) groups[g] = [];
+    groups[g].push(p);
+  }
+
+  let html = '';
+  for (const type of groupOrder) {
+    const items = groups[type] || [];
+    const canViewGuide = currentLevels.includes(sectionGuideLevel(type));
+    if (!items.length && (!showEmptyGuides || !canViewGuide)) continue;
+
+    const collapsed = collapsedGroups.has(type) ? ' collapsed' : '';
+    const guideId = sectionGuideId(type);
+    const guideActive = currentPage === guideId;
+
+    html += `<div class="sidebar-group${collapsed}" data-group="${type}">
+      <div class="sidebar-group-header${guideActive ? ' active' : ''}" data-guide-id="${guideId}" onclick="loadSectionGuide('${type}')">
+        <span class="sidebar-group-main">
+          <span class="chevron" onclick="toggleGroup('${type}', event)">&#9660;</span>
+          <span class="sidebar-group-title">${groupLabels[type] || type}</span>
+        </span>
+        <span class="count" onclick="toggleGroup('${type}', event)">${items.length}</span>
+      </div>
+      <div class="sidebar-items">`;
+
+    // Pinned pages float to the top of their section as a "📌 Pinned" subgroup
+    // and stay there, regardless of stage/jurisdiction/category sub-ordering.
+    const subHeader = (txt) => `<div style="padding:4px 16px 2px;font-size:10px;font-weight:700;color:var(--text-muted);text-transform:uppercase;letter-spacing:0.8px;margin-top:4px;">${txt}</div>`;
+    const sidebarItem = (p, lead = '', labelText = null) => {
+      const escDot = escalationMap.has(p.id) ? '<span class="escalation-dot" title="Pending escalation"></span>' : '';
+      const pinDot = p.pin ? '<span class="pin-dot" title="Pinned — compiles from full source">📌</span>' : '';
+      return `<div class="sidebar-item${currentPage === p.id ? ' active' : ''}" data-id="${p.id}" onclick="loadPage('${p.id}')">${lead}${escHtml(labelText != null ? labelText : p.title)}${pinDot}${escDot}</div>`;
+    };
+    const pinnedItems = items.filter(p => p.pin);
+    const restItems = items.filter(p => !p.pin);
+    if (pinnedItems.length) {
+      html += subHeader('📌 Pinned');
+      for (const p of pinnedItems) html += sidebarItem(p);
+    }
+
+    // Sub-group legal by jurisdiction (pinned already lifted out above)
+    if (type === 'legal') {
+      const jurisdictions = {};
+      for (const p of restItems) {
+        const j = p.jurisdiction || 'General';
+        if (!jurisdictions[j]) jurisdictions[j] = [];
+        jurisdictions[j].push(p);
+      }
+      const jOrder = ['Bermuda', 'Brazil', 'Colombia', 'Kazakhstan', 'Korea', 'Mexico', 'Philippines', 'Spain', 'Switzerland', 'United States', 'General'];
+      for (const j of jOrder) {
+        if (!jurisdictions[j]) continue;
+        html += subHeader(j);
+        for (const p of jurisdictions[j]) html += sidebarItem(p);
+      }
+    } else if (type === 'compliance') {
+      const categories = {};
+      for (const p of restItems) {
+        const c = p.category || 'General';
+        if (!categories[c]) categories[c] = [];
+        categories[c].push(p);
+      }
+      const cOrder = ['KYB / Onboarding', 'KYC', 'AML / PLD', 'Risk Methodology', 'Reporting / Thresholds', 'Mexico', 'Korea', 'General'];
+      for (const c of cOrder) {
+        if (!categories[c]) continue;
+        html += subHeader(c);
+        for (const p of categories[c]) html += sidebarItem(p);
+      }
+    } else {
+      for (const p of restItems) {
+        const dot = p.type === 'company'
+          ? `<span class="stage-dot" style="background:${p.stage ? (stageColors[p.stage] || NO_STAGE_COLOR) : NO_STAGE_COLOR}" title="${p.stage || 'Not on Linear'}"></span>`
+          : '';
+        // Markets show the country, plus the token name when one exists there.
+        const label = (p.type === 'market' && p.market)
+          ? p.market + (p.token ? ` — ${p.token}` : '')
+          : p.title;
+        html += sidebarItem(p, dot, label);
+      }
+    }
+    html += '</div></div>';
+  }
+
+  document.getElementById('sidebar-list').innerHTML = html;
+}
+
+function toggleGroup(type, event) {
+  if (event) event.stopPropagation();
+  if (collapsedGroups.has(type)) collapsedGroups.delete(type);
+  else collapsedGroups.add(type);
+  const el = document.querySelector(`.sidebar-group[data-group="${type}"]`);
+  if (el) el.classList.toggle('collapsed');
+}
+
+// --- Sidebar filter ---
+document.getElementById('sidebar-filter').addEventListener('input', e => {
+  const q = e.target.value.toLowerCase();
+  if (!q) return renderSidebar(allPages);
+  const filtered = allPages.filter(p =>
+    p.title.toLowerCase().includes(q) || p.id.includes(q) || (p.tags || []).some(t => t.includes(q))
+  );
+  renderSidebar(filtered, false);
+});
+
+// --- Load page ---
+async function loadPage(id, fromHash) {
+  currentPage = id;
+  if (!fromHash) location.hash = id;
+  showWikiView(true);
+
+  const res = await apiFetch(`/api/page/${id}`);
+  if (!res.ok) return;
+  const data = await res.json();
+  const meta = data.meta;
+
+  // Expand the group containing this real or virtual guide page.
+  const page = allPages.find(p => p.id === id);
+  const activeType = (page && page.type) || (meta && meta.type);
+  if (activeType && collapsedGroups.has(activeType)) {
+    collapsedGroups.delete(activeType);
+    const group = document.querySelector(`.sidebar-group[data-group="${activeType}"]`);
+    if (group) group.classList.remove('collapsed');
+  }
+
+  // Badges
+  let badges = '';
+  if (meta.type) badges += `<span class="badge badge-type">${meta.type}</span>`;
+  if (meta.pin) badges += `<span class="badge badge-pin" title="Pinned — compiled from full source documents, not capsules">📌 Pinned</span>`;
+  if (meta.linear_lead_id) badges += `<a class="badge badge-linear" href="https://linear.app/etherfuse/issue/${meta.linear_lead_id}" target="_blank" rel="noopener">${meta.linear_lead_id} &#x2197;</a>`;
+  if (meta.priority) {
+    const pc = meta.priority.toLowerCase();
+    badges += `<span class="badge badge-priority-${pc}">${meta.priority}</span>`;
+  }
+  if (meta.updated) badges += `<span class="badge badge-updated">Updated ${meta.updated}</span>`;
+  if (meta.sources) badges += `<span class="badge badge-sources">${meta.sources} sources</span>`;
+  const trustLevel = (data.frontmatter && data.frontmatter.trust_level || '').toLowerCase();
+  if (['high','medium','low'].includes(trustLevel)) {
+    const cap = trustLevel.charAt(0).toUpperCase() + trustLevel.slice(1);
+    const why = (data.frontmatter.trust_rationale || '').replace(/'/g, "\\'");
+    badges += `<span class="badge badge-trust badge-trust-${trustLevel}" title="Source trust — click for why" onclick="showTrustPopover(this, '${escHtml(why)}', '${cap}')">Trust: ${cap}</span>`;
+  }
+
+  // Extract summary (first blockquote)
+  let summary = '';
+  let body = data.body;
+  const sumMatch = body.match(/^>\s?\*\*One-line summary\*\*:\s*(.+)/m);
+  if (sumMatch) {
+    summary = sumMatch[1];
+    body = body.replace(sumMatch[0], '');
+  }
+
+  // Process wiki links before rendering
+  body = body.replace(/\[\[([^\]]+)\]\]/g, (_, slug) => {
+    const linked = allPages.find(p => p.id === slug);
+    const title = linked ? linked.title : slug.replace(/-/g, ' ');
+    return `<a class="wiki-link" data-id="${slug}" onclick="loadPage('${slug}')">${escHtml(title)}</a>`;
+  });
+
+  // Render markdown
+  const rendered = marked.parse(body);
+
+  // Process warning blockquotes
+  let processed = rendered.replace(/<blockquote>\n?<p>\s*⚠️/g, '<blockquote class="warning"><p>⚠️');
+
+  // Render inline citations: [path/to/file.md], [Linear SALES-XXX], [Fireflies:ID], [Slack #channel], [source needed]
+  processed = renderCitations(processed);
+
+  // Related tags
+  let relatedHtml = '';
+  if (meta.related && meta.related.length) {
+    const tags = meta.related.map(slug => {
+      const p = allPages.find(pg => pg.id === slug);
+      const color = p ? typeColors[p.type] : '#999';
+      const title = p ? p.title : slug.replace(/-/g, ' ');
+      return `<span class="related-tag" onclick="loadPage('${slug}')"><span class="tag-dot" style="background:${color}"></span>${escHtml(title)}</span>`;
+    }).join('');
+    relatedHtml = `<div class="related-section"><h3>Related Pages</h3><div class="related-tags">${tags}</div></div>`;
+  }
+
+  // Connection graph
+  const graphHtml = renderGraph(meta);
+
+  document.getElementById('main-content').innerHTML = `
+    <div class="badges">${badges}</div>
+    <h1 class="page-title">${escHtml(meta.title)}</h1>
+    ${summary ? `<div class="page-summary">${escHtml(summary)}</div>` : ''}
+    <div class="md-body">${processed}</div>
+    ${relatedHtml}
+    ${graphHtml}
+  `;
+
+  // Apply inline diff highlights if this page has a pending escalation
+  if (data.escalation && data.escalation.active) {
+    applyEscalationHighlights(data.escalation);
+  }
+
+  document.getElementById('empty-state')?.remove();
+
+  // Update sidebar active state
+  document.querySelectorAll('.sidebar-item').forEach(el => {
+    el.classList.toggle('active', el.dataset.id === id);
+  });
+  document.querySelectorAll('.sidebar-group-header').forEach(el => {
+    el.classList.toggle('active', el.dataset.guideId === id);
+  });
+
+  // Scroll to top
+  document.getElementById('main-content').scrollTop = 0;
+  window.scrollTo(0, 0);
+}
+
+// --- Connection Graph ---
+function renderGraph(meta) {
+  if (!meta.related || !meta.related.length) return '';
+
+  const W = 700, H = 240;
+  const cx = W / 2, cy = H / 2;
+  const R = 85;
+  const nodes = [];
+  const edges = [];
+
+  // Center node
+  nodes.push({ id: meta.id, title: meta.title, type: meta.type, x: cx, y: cy, r: 22, center: true });
+
+  // Related nodes in circle
+  const count = meta.related.length;
+  meta.related.forEach((slug, i) => {
+    const angle = (2 * Math.PI * i / count) - Math.PI / 2;
+    const x = cx + R * Math.cos(angle);
+    const y = cy + R * Math.sin(angle);
+    const p = allPages.find(pg => pg.id === slug);
+    nodes.push({
+      id: slug,
+      title: p ? p.title : slug.replace(/-/g, ' '),
+      type: p ? p.type : 'unknown',
+      x, y, r: 16, center: false
+    });
+    edges.push({ from: 0, to: i + 1, shared: false });
+  });
+
+  // Check for shared connections between related nodes
+  for (let i = 1; i < nodes.length; i++) {
+    for (let j = i + 1; j < nodes.length; j++) {
+      const pi = allPages.find(p => p.id === nodes[i].id);
+      const pj = allPages.find(p => p.id === nodes[j].id);
+      if (pi && pj && pi.related && pi.related.includes(nodes[j].id)) {
+        edges.push({ from: i, to: j, shared: true });
+      }
+    }
+  }
+
+  let svg = `<div class="graph-section"><h3>Connections</h3><svg class="graph-svg" viewBox="0 0 ${W} ${H}">`;
+
+  // Edges
+  for (const e of edges) {
+    const a = nodes[e.from], b = nodes[e.to];
+    svg += `<line class="${e.shared ? 'edge-shared' : 'edge'}" x1="${a.x}" y1="${a.y}" x2="${b.x}" y2="${b.y}" />`;
+  }
+
+  // Nodes
+  for (const n of nodes) {
+    const color = typeColors[n.type] || '#999';
+    const shortTitle = n.title.length > 18 ? n.title.substring(0, 16) + '...' : n.title;
+    svg += `<g class="node" onclick="loadPage('${n.id}')">
+      <circle cx="${n.x}" cy="${n.y}" r="${n.r}" fill="${color}" opacity="${n.center ? 1 : 0.7}" />
+      <text x="${n.x}" y="${n.y + n.r + 14}" text-anchor="middle" fill="${n.center ? '#333' : '#666'}" font-weight="${n.center ? '600' : '400'}">${escHtml(shortTitle)}</text>
+    </g>`;
+  }
+
+  svg += '</svg></div>';
+  return svg;
+}
+
+// --- Escalation highlighting ---
+
+function applyEscalationHighlights(escalation) {
+  const mdBody = document.querySelector('#main-content .md-body');
+  if (!mdBody) return;
+
+  const diff = escalation.diff || [];
+  const reasons = escalation.reasons || [];
+  if (!diff.length || !reasons.length) return;
+
+  // Search all block-level elements for diff paragraph text.
+  // Include list items so we can walk up to their parent list for whole-list highlights.
+  const blockEls = Array.from(mdBody.querySelectorAll('p, li, h2, h3, h4, blockquote > p'));
+
+  function addHighlight(target, reasonsArr) {
+    if (target.classList.contains('esc-highlight')) return;
+    target.classList.add('esc-highlight');
+    const icon = document.createElement('span');
+    icon.className = 'esc-icon';
+    icon.textContent = '\uD83D\uDCAC'; // 💬
+    icon.title = 'Judge escalation — click for reason';
+    icon.addEventListener('click', function(e) {
+      e.stopPropagation();
+      showEscPopover(this, reasonsArr);
+    });
+    target.appendChild(icon);
+  }
+
+  for (const item of diff) {
+    const snippet = item.matchSnippet || '';
+    if (snippet.length < 8) continue;
+
+    // Use first 40 chars as match key (tolerant of minor whitespace/citation differences)
+    const key = snippet.substring(0, 40).toLowerCase();
+
+    for (const el of blockEls) {
+      const elText = el.textContent.replace(/\s+/g, ' ').trim().toLowerCase();
+      if (key.length >= 8 && elText.includes(key)) {
+        // If matching a list item, highlight the parent list container instead.
+        // This correctly golds the whole list when any item was changed/added.
+        const parent = el.parentElement;
+        const useParent = (el.tagName === 'LI') &&
+          (parent && (parent.tagName === 'UL' || parent.tagName === 'OL')) &&
+          parent.closest('.md-body');
+        const target = useParent ? parent : el;
+
+        addHighlight(target, reasons);
+        break;
+      }
+    }
+  }
+}
+
+function showEscPopover(iconEl, reasons) {
+  // Remove any existing popover
+  if (_activePopover) {
+    _activePopover.remove();
+    _activePopover = null;
+  }
+
+  const popover = document.createElement('div');
+  popover.className = 'esc-popover';
+
+  const reasonsHtml = reasons.map((r, i) => {
+    const borderStyle = i < reasons.length - 1
+      ? 'margin-bottom:8px;padding-bottom:8px;border-bottom:1px solid var(--border);'
+      : '';
+    return `<div style="${borderStyle}">${escHtml(r)}</div>`;
+  }).join('');
+
+  popover.innerHTML = `
+    <button class="esc-popover-close" title="Close">×</button>
+    <div class="esc-popover-title">⚠️ Judge Escalation</div>
+    ${reasonsHtml}
+  `;
+
+  popover.querySelector('.esc-popover-close').addEventListener('click', e => {
+    e.stopPropagation();
+    popover.remove();
+    _activePopover = null;
+  });
+
+  document.body.appendChild(popover);
+  _activePopover = popover;
+
+  // Position below the icon, clamped to viewport
+  const rect = iconEl.getBoundingClientRect();
+  const popW = Math.min(360, window.innerWidth - 24);
+  const left = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
+  popover.style.top = (rect.bottom + 8) + 'px';
+  popover.style.left = left + 'px';
+  popover.style.maxWidth = popW + 'px';
+
+  // Close on outside click
+  setTimeout(() => {
+    document.addEventListener('click', function _closeEscPopover(e) {
+      if (_activePopover && !_activePopover.contains(e.target) && e.target !== iconEl) {
+        _activePopover.remove();
+        _activePopover = null;
+        document.removeEventListener('click', _closeEscPopover);
+      }
+    });
+  }, 10);
+}
+
+function showTrustPopover(chipEl, rationale, level) {
+  if (_activePopover) { _activePopover.remove(); _activePopover = null; }
+  const popover = document.createElement('div');
+  popover.className = 'esc-popover';
+  popover.innerHTML = `
+    <button class="esc-popover-close" title="Close">×</button>
+    <div class="esc-popover-title">Source trust — ${escHtml(level)}</div>
+    <div>${escHtml(rationale)}</div>
+    <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border);color:var(--text-muted);font-size:11px;">
+      Derived from the source_trust of the sources this page cites (or, for synthesis pages, the pages it links to).
+    </div>
+  `;
+  popover.querySelector('.esc-popover-close').addEventListener('click', e => {
+    e.stopPropagation(); popover.remove(); _activePopover = null;
+  });
+  document.body.appendChild(popover);
+  _activePopover = popover;
+  const rect = chipEl.getBoundingClientRect();
+  const popW = Math.min(360, window.innerWidth - 24);
+  const left = Math.max(12, Math.min(rect.left, window.innerWidth - popW - 12));
+  popover.style.top = (rect.bottom + 8) + 'px';
+  popover.style.left = left + 'px';
+  popover.style.maxWidth = popW + 'px';
+  setTimeout(() => {
+    document.addEventListener('click', function _closeTrustPopover(e) {
+      if (_activePopover && !_activePopover.contains(e.target) && e.target !== chipEl) {
+        _activePopover.remove(); _activePopover = null;
+        document.removeEventListener('click', _closeTrustPopover);
+      }
+    });
+  }, 10);
+}
+
+// --- Search ---
+const searchInput = document.getElementById('search-input');
+const searchResults = document.getElementById('search-results');
+
+let searchDebounce;
+searchInput.addEventListener('input', () => {
+  clearTimeout(searchDebounce);
+  const q = searchInput.value.trim();
+  if (q.length < 2) { searchResults.classList.remove('open'); return; }
+  searchDebounce = setTimeout(() => doSearch(q), 200);
+});
+
+searchInput.addEventListener('keydown', e => {
+  const items = searchResults.querySelectorAll('.search-result');
+  if (e.key === 'ArrowDown') { e.preventDefault(); searchIdx = Math.min(searchIdx + 1, items.length - 1); highlightResult(items); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); searchIdx = Math.max(searchIdx - 1, 0); highlightResult(items); }
+  else if (e.key === 'Enter' && searchIdx >= 0 && items[searchIdx]) { items[searchIdx].click(); }
+  else if (e.key === 'Escape') { searchResults.classList.remove('open'); searchInput.blur(); }
+});
+
+function highlightResult(items) {
+  items.forEach((el, i) => el.classList.toggle('selected', i === searchIdx));
+}
+
+async function doSearch(q) {
+  const res = await apiFetch(`/api/search?q=${encodeURIComponent(q)}`);
+  const data = await res.json();
+  searchIdx = -1;
+
+  if (!data.results.length) {
+    searchResults.innerHTML = '<div style="padding:14px;color:#666;font-size:13px;">No results found</div>';
+    searchResults.classList.add('open');
+    return;
+  }
+
+  searchResults.innerHTML = data.results.map(r => `
+    <div class="search-result" onclick="loadPage('${r.id}'); searchResults.classList.remove('open'); searchInput.value='';">
+      <span class="type-dot" style="background:${typeColors[r.type] || '#999'}"></span>
+      <div>
+        <div class="sr-title">${escHtml(r.title)}</div>
+        ${r.snippet ? `<div class="sr-snippet">${escHtml(r.snippet.substring(0, 120))}</div>` : ''}
+      </div>
+    </div>
+  `).join('');
+  searchResults.classList.add('open');
+}
+
+// Close search on outside click
+document.addEventListener('click', e => {
+  if (!e.target.closest('.search-wrap')) searchResults.classList.remove('open');
+});
+
+// --- View switching ---
+function setActiveView(name) {
+  document.getElementById('main-content').style.display = name === 'wiki' ? 'block' : 'none';
+  document.getElementById('search-view').style.display = name === 'search' ? 'block' : 'none';
+  document.getElementById('mission-view').style.display = name === 'mission' ? 'block' : 'none';
+  document.getElementById('docs-view').style.display = name === 'docs' ? 'block' : 'none';
+  document.getElementById('synthesis-view').style.display = name === 'synthesis' ? 'block' : 'none';
+  document.getElementById('review-view').style.display = name === 'review' ? 'block' : 'none';
+  document.getElementById('sidebar').style.display = name === 'wiki' ? 'block' : 'none';
+  document.querySelector('.search-wrap').style.display = name === 'wiki' ? '' : 'none';
+  document.getElementById('nav-wiki').classList.toggle('active', name === 'wiki');
+  document.getElementById('nav-search').classList.toggle('active', name === 'search');
+  document.getElementById('nav-synthesis').classList.toggle('active', name === 'synthesis');
+  document.getElementById('nav-docs').classList.toggle('active', name === 'docs');
+  document.getElementById('nav-mission').classList.toggle('active', name === 'mission');
+  document.getElementById('user-avatar').classList.toggle('active', name === 'settings' || name === 'review');
+  document.getElementById('main-content').style.marginLeft = name === 'wiki' ? '' : '0';
+}
+
+async function showWikiView(skipHash) {
+  await awaitInitWithTimeout();
+  setActiveView('wiki');
+  if (!currentPage && allPages.length) {
+    loadPage('top-10-targets');
+  }
+}
+
+function showSearchView() {
+  setActiveView('search');
+  if (location.hash !== '#search' && location.hash !== '') {
+    location.hash = 'search';
+  }
+  setTimeout(() => document.getElementById('sv-input').focus(), 100);
+}
+
+function getSynthesisPages(filter = '') {
+  const q = filter.trim().toLowerCase();
+  return allPages
+    .filter(p => p.type === 'synthesis')
+    .filter(p => !q
+      || p.title.toLowerCase().includes(q)
+      || p.id.includes(q)
+      || String(p.neighborhood || '').toLowerCase().includes(q)
+      || (p.tags || []).some(t => String(t).toLowerCase().includes(q)))
+    .sort((a, b) => {
+      const aDate = Date.parse(a.source_date || a.updated || a.created || '') || 0;
+      const bDate = Date.parse(b.source_date || b.updated || b.created || '') || 0;
+      if (aDate !== bDate) return bDate - aDate;
+      return a.title.localeCompare(b.title);
+    });
+}
+
+function renderSynthesisCard(page, action = 'loadPage') {
+  const escDot = escalationMap.has(page.id) ? '<span class="escalation-dot" title="Pending escalation"></span>' : '';
+  const meta = [
+    page.source_date || page.updated ? `Date ${page.source_date || page.updated}` : '',
+    page.confidence ? `Confidence ${page.confidence}` : '',
+    page.neighborhood ? `Neighborhood ${page.neighborhood}` : ''
+  ].filter(Boolean);
+  const openAction = action === 'mobileLoadPage' ? `mobileLoadPage('${page.id}')` : `loadPage('${page.id}')`;
+  return `
+    <div class="synthesis-card" onclick="${openAction}">
+      <div class="synthesis-card-title">${escHtml(page.title)}${escDot}</div>
+      <div class="synthesis-card-meta">
+        ${meta.map(m => `<span class="synthesis-pill">${escHtml(m)}</span>`).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderSynthesisContent(filter = '') {
+  const container = document.getElementById('synthesis-content');
+  const pages = getSynthesisPages(filter);
+  const hasAiAccess = currentLevels.includes('ai');
+  const countLabel = pages.length === 1 ? '1 synthesis page' : `${pages.length} synthesis pages`;
+
+  let body = '';
+  if (!pages.length) {
+    body = `<div class="synthesis-empty">${hasAiAccess ? 'No synthesis pages match this filter.' : 'No synthesis pages are available for this access level.'}</div>`;
+  } else {
+    body = `<div class="synthesis-list">${pages.map(renderSynthesisCard).join('')}</div>`;
+  }
+
+  container.innerHTML = `
+    <div class="synthesis-header">
+      <h1>Synthesis</h1>
+      <p>Executive-only cross-corpus findings and opportunities.</p>
+    </div>
+    <div class="synthesis-toolbar">
+      <div class="synthesis-filter">
+        <input type="text" value="${escAttr(filter)}" placeholder="Filter synthesis..." oninput="renderSynthesisContent(this.value)" autocomplete="off">
+      </div>
+      <div class="synthesis-count">${countLabel}</div>
+    </div>
+    ${body}
+  `;
+}
+
+async function showSynthesisView(skipHash) {
+  await awaitInitWithTimeout();
+  setActiveView('synthesis');
+  if (!skipHash && location.hash !== '#synthesis') {
+    location.hash = 'synthesis';
+  }
+  renderSynthesisContent();
+  window.scrollTo(0, 0);
+}
+
+// --- Review Hub: escalations + lint, opened from the user avatar ---
+function reviewTrunc(s) {
+  s = s || '';
+  return s.length > 220 ? s.slice(0, 220) + '…' : s;
+}
+
+function reviewEscalationCard(e) {
+  const reasons = e.reasons || [];
+  const more = reasons.length > 1 ? ` (+${reasons.length - 1} more)` : '';
+  return `
+    <div class="synthesis-card" onclick="loadPage('${escAttr(e.pageId)}')">
+      <div class="synthesis-card-title">⚠️ ${escHtml(e.title)}</div>
+      <div class="synthesis-card-meta">
+        ${e.type ? `<span class="synthesis-pill">${escHtml(e.type)}</span>` : ''}
+        ${e.level ? `<span class="synthesis-pill">${escHtml(e.level)}</span>` : ''}
+      </div>
+      ${reasons.length ? `<div class="synthesis-card-meta">${escHtml(reviewTrunc(reasons[0]))}${more}</div>` : ''}
+    </div>`;
+}
+
+function reviewLintCard(f) {
+  const name = (f.path || '').split('/').pop();
+  const bits = [];
+  if (f.kind) bits.push(f.kind);
+  if (f.suggested) bits.push('→ ' + f.suggested);
+  if (f.recommended) bits.push('→ ' + f.recommended);
+  else if (f.current) bits.push('now: ' + f.current);
+  const detail = f.reason || (f.match ? `matched ${f.match}` : '');
+  return `
+    <div class="synthesis-card" style="cursor:default">
+      <div class="synthesis-card-title">🔍 ${escHtml(name)}</div>
+      <div class="synthesis-card-meta">
+        ${bits.map(b => `<span class="synthesis-pill">${escHtml(b)}</span>`).join('')}
+      </div>
+      <div class="synthesis-card-meta" style="font-family:monospace;font-size:11px;opacity:.7">${escHtml(f.path)}</div>
+      ${detail ? `<div class="synthesis-card-meta">${escHtml(reviewTrunc(detail))}</div>` : ''}
+    </div>`;
+}
+
+function reviewTrustCard(w) {
+  const d = w.data || {};
+  return `
+    <div class="synthesis-card" onclick="loadPage('${escAttr(w.pageId)}')">
+      <div class="synthesis-card-title">⚖️ ${escHtml(w.title)}</div>
+      <div class="synthesis-card-meta">
+        ${w.type ? `<span class="synthesis-pill">${escHtml(w.type)}</span>` : ''}
+        ${d.reason ? `<span class="synthesis-pill">${escHtml(d.reason)}</span>` : ''}
+        <span class="synthesis-pill">trust: low</span>
+      </div>
+      ${d.rationale ? `<div class="synthesis-card-meta">${escHtml(reviewTrunc(d.rationale))}</div>` : ''}
+    </div>`;
+}
+
+function reviewCitationCard(c) {
+  return `
+    <div class="synthesis-card" onclick="loadPage('${escAttr(c.pageId)}')">
+      <div class="synthesis-card-title">📋 ${escHtml((c.path || '').split('/').pop())}</div>
+      <div class="synthesis-card-meta"><span class="synthesis-pill">${c.count} broken citation${c.count === 1 ? '' : 's'}</span></div>
+    </div>`;
+}
+
+// Cached once per page load; tab switches reuse it (reload the page to refresh).
+let reviewData = null;
+
+async function loadReviewData(force) {
+  if (reviewData && !force) return reviewData;
+  let escalations = [], lints = null, lintForbidden = false, profile = null, trust = [];
+  try {
+    const [eRes, lRes, pRes, tRes] = await Promise.all([
+      apiFetch('/api/escalations').catch(() => null),
+      apiFetch('/api/lints').catch(() => null),
+      apiFetch('/api/me').catch(() => null),
+      apiFetch('/api/warnings?kind=trust_underweight').catch(() => null),
+    ]);
+    if (eRes && eRes.ok) escalations = (await eRes.json()).escalations || [];
+    if (lRes && lRes.status === 403) lintForbidden = true;
+    else if (lRes && lRes.ok) lints = await lRes.json();
+    if (pRes && pRes.ok) profile = await pRes.json();
+    if (tRes && tRes.ok) trust = (await tRes.json()).warnings || [];
+  } catch (e) { /* render whatever we got */ }
+  if (profile && Array.isArray(profile.roles)) accessRoles = profile.roles;
+  reviewData = {
+    escalations, lints, lintForbidden, trust,
+    profile: profile || { levels: ['general'], isAdmin: false },
+  };
+  return reviewData;
+}
+
+function reviewTabBtn(label, tab, active) {
+  const base = 'background:none;border:none;padding:8px 16px;cursor:pointer;font-size:14px;'
+    + 'font-weight:600;border-bottom:2px solid transparent;white-space:nowrap;';
+  const on = active ? 'color:#111;border-bottom-color:#e0b400;' : 'color:#888;';
+  return `<button style="${base}${on}" onclick="showReviewView('${tab}')">${label}</button>`;
+}
+
+function renderReviewShell(activeTab) {
+  const d = reviewData || {};
+  const escN = (d.escalations || []).length;
+  const lintN = d.lintForbidden
+    ? '—'
+    : (((d.lints && d.lints.placement) || []).length + ((d.lints && d.lints.citations) || []).length);
+  const isAdmin = !!(d.profile && d.profile.isAdmin);
+
+  const trustN = (d.trust || []).length;
+  const tabs = [
+    reviewTabBtn(`⚠️ Escalations (${escN})`, 'escalations', activeTab === 'escalations'),
+    reviewTabBtn(`🔍 Lint (${lintN})`, 'lint', activeTab === 'lint'),
+    reviewTabBtn(`⚖️ Trust (${trustN})`, 'trust', activeTab === 'trust'),
+    reviewTabBtn('⚙️ Settings', 'settings', activeTab === 'settings'),
+  ];
+  if (isAdmin) tabs.push(reviewTabBtn('👥 Users', 'users', activeTab === 'users'));
+
+  document.getElementById('review-content').innerHTML = `
+    <div class="synthesis-header">
+      <h1>Review</h1>
+      <div style="display:flex;gap:6px;border-bottom:1px solid #e5e5e5;margin-top:10px;overflow-x:auto">
+        ${tabs.join('')}
+      </div>
+    </div>
+    <div id="review-panel" style="margin-top:20px"></div>`;
+}
+
+function renderReviewSettingsPanel(panel, profile) {
+  panel.innerHTML = `
+    <div class="settings-section">
+      <div class="profile-card">
+        <div class="profile-header">
+          <div class="profile-avatar">${getInitials(profile.displayName, profile.email)}</div>
+          <div>
+            <div class="profile-name">${escHtml(profile.displayName || profile.email || '')}</div>
+            <div class="profile-email">${escHtml(profile.email || '')}</div>
+          </div>
+        </div>
+        <div class="profile-roles">
+          <span class="profile-roles-label">Your access:</span>
+          ${(profile.levels || []).map(l => `<span class="role-badge">${escHtml(roleLabel(l))}</span>`).join(' ')}
+          ${profile.isAdmin ? '<span class="role-badge admin">admin</span>' : ''}
+        </div>
+        <div class="profile-actions"><span class="signout-link" onclick="signOut()">Sign out</span></div>
+      </div>
+    </div>`;
+}
+
+async function renderReviewUsersPanel(panel, profile) {
+  if (!profile.isAdmin) {
+    panel.innerHTML = '<div class="synthesis-empty">User management is admin-only.</div>';
+    return;
+  }
+  panel.innerHTML = `
+    <div class="settings-section admin-section">
+      <div class="view-as-bar" id="view-as-bar">
+        <label>View as:</label>
+        <select id="view-as-select"><option value="">Your access (default)</option></select>
+        <button onclick="applyViewAs()">Apply</button>
+        <button onclick="resetViewAs()">Reset</button>
+      </div>
+      <div id="user-list"></div>
+    </div>`;
+  if (accessRoles.length) renderViewAsOptions();
+  else await loadAdminRoles();
+  await loadAdminUsers();
+}
+
+async function fillReviewPanel(tab) {
+  const panel = document.getElementById('review-panel');
+  const d = reviewData || {};
+  if (tab === 'escalations') {
+    const esc = d.escalations || [];
+    panel.innerHTML = esc.length
+      ? `<div class="synthesis-list">${esc.map(reviewEscalationCard).join('')}</div>`
+      : '<div class="synthesis-empty">No open escalations.</div>';
+  } else if (tab === 'lint') {
+    if (d.lintForbidden) {
+      panel.innerHTML = '<div class="synthesis-empty">Lint review is admin-only.</div>';
+    } else {
+      const placement = (d.lints && d.lints.placement) || [];
+      const citations = (d.lints && d.lints.citations) || [];
+      panel.innerHTML = (placement.length + citations.length)
+        ? `<div class="synthesis-list">${placement.map(reviewLintCard).join('')}${citations.map(reviewCitationCard).join('')}</div>`
+        : '<div class="synthesis-empty">No lint flags.</div>';
+    }
+  } else if (tab === 'trust') {
+    const trust = d.trust || [];
+    panel.innerHTML = trust.length
+      ? `<div class="synthesis-list">${trust.map(reviewTrustCard).join('')}</div>`
+      : '<div class="synthesis-empty">No high-value pages reading low trust.</div>';
+  } else if (tab === 'settings') {
+    renderReviewSettingsPanel(panel, d.profile || {});
+  } else if (tab === 'users') {
+    await renderReviewUsersPanel(panel, d.profile || {});
+  }
+}
+
+const REVIEW_TABS = ['escalations', 'lint', 'trust', 'settings', 'users'];
+
+async function showReviewView(section, skipHash) {
+  await awaitInitWithTimeout();
+  setActiveView('review');
+  await loadReviewData();
+  let tab = REVIEW_TABS.includes(section) ? section : 'escalations';
+  if (tab === 'users' && !(reviewData.profile && reviewData.profile.isAdmin)) tab = 'escalations';
+  const targetHash = 'review/' + tab;
+  if (!skipHash && location.hash.slice(1) !== targetHash) location.hash = targetHash;
+  renderReviewShell(tab);
+  await fillReviewPanel(tab);
+  window.scrollTo(0, 0);
+}
+
+function renderMissionSections(sections) {
+  return (sections || []).map(section => `
+    <section class="mission-section">
+      <h2 class="mission-section-title">${escHtml(section.title)}</h2>
+      <p class="mission-section-desc">${escHtml(section.description || '')}</p>
+      <div class="mission-source-path">${escHtml(section.path)}</div>
+      <div class="md-body">${marked.parse(section.body || '')}</div>
+    </section>
+  `).join('');
+}
+
+function renderMissionContent(data) {
+  return `
+    <div class="mission-header">
+      <h1>${escHtml(data.title || 'Mission')}</h1>
+      <p>${escHtml(data.summary || 'The North Star for all EKB and Etherfuse work.')}</p>
+      <div class="mission-source-note">Edit <code>config/MISSION.md</code> and <code>config/COMPANY.md</code> to adjust this page.</div>
+    </div>
+    ${renderMissionSections(data.sections)}
+  `;
+}
+
+async function fetchMission() {
+  const res = await apiFetch('/api/mission');
+  if (!res.ok) throw new Error('mission fetch failed: ' + res.status);
+  return res.json();
+}
+
+function renderDocsContent(data) {
+  return `
+    <div class="mission-header">
+      <h1>${escHtml(data.title || 'Docs')}</h1>
+      <p>${escHtml(data.summary || 'Practical EKB use cases, commands, and website workflows.')}</p>
+      <div class="mission-source-note">Edit <code>docs/user-facing-features.md</code> to adjust this page.</div>
+    </div>
+    ${renderMissionSections(data.sections)}
+  `;
+}
+
+async function fetchDocs() {
+  const res = await apiFetch('/api/docs');
+  if (!res.ok) throw new Error('docs fetch failed: ' + res.status);
+  return res.json();
+}
+
+async function showDocsView(skipHash) {
+  setActiveView('docs');
+  if (!skipHash && location.hash !== '#docs') {
+    location.hash = 'docs';
+  }
+  const container = document.getElementById('docs-content');
+  container.innerHTML = '<div class="mission-source-note">Loading docs...</div>';
+  try {
+    const data = await fetchDocs();
+    container.innerHTML = renderDocsContent(data);
+  } catch (e) {
+    container.innerHTML = '<p class="mission-error">Could not load docs files.</p>';
+  }
+  window.scrollTo(0, 0);
+}
+
+async function showMissionView(skipHash) {
+  setActiveView('mission');
+  if (!skipHash && location.hash !== '#mission') {
+    location.hash = 'mission';
+  }
+  const container = document.getElementById('mission-content');
+  container.innerHTML = '<div class="mission-source-note">Loading mission...</div>';
+  try {
+    const data = await fetchMission();
+    container.innerHTML = renderMissionContent(data);
+  } catch (e) {
+    container.innerHTML = '<p class="mission-error">Could not load mission files.</p>';
+  }
+  window.scrollTo(0, 0);
+}
+
+// --- Search View (Ask) ---
+
+let activeEventSource = null;
+
+document.getElementById('sv-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') submitSearch();
+});
+
+async function submitSearch() {
+  const input = document.getElementById('sv-input');
+  const q = input.value.trim();
+  if (q.length < 3) return;
+
+  // Reset state
+  const statusEl = document.getElementById('sv-status');
+  const answerEl = document.getElementById('sv-answer');
+  const refsEl = document.getElementById('sv-refs');
+  const submitBtn = document.getElementById('sv-submit');
+
+  answerEl.innerHTML = '';
+  answerEl.classList.remove('visible');
+  refsEl.innerHTML = '';
+  statusEl.innerHTML = '<span class="spinner"></span> Searching knowledge base...';
+  submitBtn.disabled = true;
+
+  // Close any existing connection
+  if (activeEventSource) { activeEventSource.close(); activeEventSource = null; }
+
+  // EventSource can't set headers — pass the Firebase token as a query param instead.
+  const token = currentUser ? await currentUser.getIdToken() : '';
+  const askUrl = `/api/ask?q=${encodeURIComponent(q)}${token ? '&token=' + encodeURIComponent(token) : ''}`;
+  const source = new EventSource(askUrl);
+  activeEventSource = source;
+
+  source.addEventListener('references', e => {
+    const refs = JSON.parse(e.data);
+    if (refs.length) {
+      statusEl.innerHTML = `<span class="spinner"></span> Found ${refs.length} references. Generating answer...`;
+      renderSearchRefs(refs);
+    } else {
+      statusEl.textContent = 'No matching documents found.';
+    }
+  });
+
+  // Streaming: accumulate deltas as Claude generates, re-rendering markdown each tick.
+  let _accumulated = '';
+  source.addEventListener('answer_delta', e => {
+    const data = JSON.parse(e.data);
+    _accumulated += data.text;
+    answerEl.innerHTML = `<div class="md-body">${marked.parse(_accumulated)}</div>`;
+    answerEl.classList.add('visible');
+  });
+
+  // Fallback: if the server sends a single final `answer` event (no streaming),
+  // render that. Also fires at end-of-stream to reconcile with the full text.
+  source.addEventListener('answer', e => {
+    const data = JSON.parse(e.data);
+    if (data.text && data.text !== _accumulated) {
+      answerEl.innerHTML = `<div class="md-body">${marked.parse(data.text)}</div>`;
+      answerEl.classList.add('visible');
+    }
+  });
+
+  source.addEventListener('done', e => {
+    source.close();
+    activeEventSource = null;
+    submitBtn.disabled = false;
+    const refCount = document.querySelectorAll('.sv-ref-card').length;
+    statusEl.textContent = refCount ? `${refCount} references found` : '';
+  });
+
+  source.addEventListener('error', () => {
+    source.close();
+    activeEventSource = null;
+    submitBtn.disabled = false;
+    if (!answerEl.classList.contains('visible')) {
+      statusEl.textContent = 'Connection error. Check that the server is running.';
+    }
+  });
+}
+
+function renderSearchRefs(refs) {
+  const refsEl = document.getElementById('sv-refs');
+  let html = '<div class="sv-refs-header">Sources</div>';
+
+  for (const ref of refs) {
+    const scoreColor = ref.score >= 70 ? 'var(--accent-yellow)' : ref.score >= 40 ? 'var(--accent-blue)' : 'var(--text-muted)';
+    const typeBadge = `<span class="badge badge-type" style="font-size:10px;padding:1px 6px;">${ref.type}</span>`;
+    const wikiLink = ref.wikiId
+      ? `<div class="sv-ref-wiki-link" onclick="event.stopPropagation(); loadPage('${ref.wikiId}'); showWikiView();">View in Wiki &rarr;</div>`
+      : '';
+
+    html += `<div class="sv-ref-card" onclick="${ref.wikiId ? `loadPage('${ref.wikiId}'); showWikiView();` : ''}">
+      <div class="sv-ref-score">
+        <div class="sv-ref-score-num" style="color:${scoreColor}">${ref.score}</div>
+        <div class="sv-ref-score-bar" style="background:${scoreColor};width:${ref.score}%"></div>
+      </div>
+      <div class="sv-ref-body">
+        <div class="sv-ref-title">${typeBadge} ${escHtml(ref.title)}</div>
+        ${ref.snippet ? `<div class="sv-ref-snippet">${escHtml(ref.snippet)}</div>` : ''}
+        <div class="sv-ref-path">${escHtml(ref.file)}</div>
+        ${wikiLink}
+      </div>
+    </div>`;
+  }
+
+  refsEl.innerHTML = html;
+}
+
+// --- Helpers ---
+// --- Mobile unified view ---
+let mobileMode = 'search'; // 'search', 'wiki', 'synthesis', 'docs', or 'mission'
+const mobileInput = document.getElementById('mobile-input');
+const mobileResults = document.getElementById('mobile-results');
+const mobileContent = document.getElementById('mobile-content');
+const mobileSearchBox = document.querySelector('.mobile-search-box');
+let mobileDebounce;
+
+function setMobileMode(mode) {
+  mobileMode = mode;
+  document.getElementById('m-toggle-search').classList.toggle('active', mode === 'search');
+  document.getElementById('m-toggle-wiki').classList.toggle('active', mode === 'wiki');
+  document.getElementById('m-toggle-synthesis').classList.toggle('active', mode === 'synthesis');
+  document.getElementById('m-toggle-docs').classList.toggle('active', mode === 'docs');
+  document.getElementById('m-toggle-mission').classList.toggle('active', mode === 'mission');
+  if (mobileSearchBox) mobileSearchBox.style.display = (mode === 'mission' || mode === 'docs') ? 'none' : '';
+  mobileInput.placeholder = mode === 'search' ? 'Ask a question...' : (mode === 'synthesis' ? 'Filter synthesis...' : 'Search wiki...');
+  mobileInput.value = '';
+  mobileResults.classList.remove('open');
+  mobileContent.innerHTML = '';
+  if (mode === 'mission') {
+    loadMobileMissionContent();
+  } else if (mode === 'docs') {
+    loadMobileDocsContent();
+  } else if (mode === 'synthesis') {
+    loadMobileSynthesisContent();
+  } else {
+    mobileInput.focus();
+  }
+}
+
+async function loadMobileMissionContent() {
+  mobileContent.innerHTML = '<div style="color:var(--text-muted);font-size:14px;">Loading mission...</div>';
+  try {
+    const data = await fetchMission();
+    mobileContent.innerHTML = renderMissionContent(data);
+  } catch (e) {
+    mobileContent.innerHTML = '<p class="mission-error">Could not load mission files.</p>';
+  }
+}
+
+async function loadMobileDocsContent() {
+  mobileContent.innerHTML = '<div style="color:var(--text-muted);font-size:14px;">Loading docs...</div>';
+  try {
+    const data = await fetchDocs();
+    mobileContent.innerHTML = renderDocsContent(data);
+  } catch (e) {
+    mobileContent.innerHTML = '<p class="mission-error">Could not load docs files.</p>';
+  }
+}
+
+if (mobileInput) {
+  mobileInput.addEventListener('input', () => {
+    if (mobileMode === 'mission' || mobileMode === 'docs') return;
+    clearTimeout(mobileDebounce);
+    const q = mobileInput.value.trim();
+    if (mobileMode === 'synthesis') {
+      mobileDebounce = setTimeout(() => loadMobileSynthesisContent(q), 120);
+      return;
+    }
+    if (q.length < 2) { mobileResults.classList.remove('open'); return; }
+
+    if (mobileMode === 'wiki') {
+      // Wiki mode: instant search dropdown
+      mobileDebounce = setTimeout(async () => {
+        const res = await apiFetch(`/api/search?q=${encodeURIComponent(q)}`);
+        const data = await res.json();
+        if (!data.results.length) {
+          mobileResults.innerHTML = '<div style="padding:14px;color:var(--text-muted);font-size:13px;">No results</div>';
+        } else {
+          mobileResults.innerHTML = data.results.map(r => `
+            <div class="m-result" onclick="mobileLoadPage('${r.id}')">
+              <span style="background:${typeColors[r.type] || '#E0E0E0'}; width:8px; height:8px; border-radius:50%; flex-shrink:0;"></span>
+              <div class="m-result-title">${escHtml(r.title)}</div>
+            </div>
+          `).join('');
+        }
+        mobileResults.classList.add('open');
+      }, 200);
+    }
+  });
+
+  mobileInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && mobileMode === 'search') {
+      mobileSubmitAsk();
+    }
+  });
+}
+
+function loadMobileSynthesisContent(filter = '') {
+  const pages = getSynthesisPages(filter);
+  if (!pages.length) {
+    const hasAiAccess = currentLevels.includes('ai');
+    mobileContent.innerHTML = `<div class="synthesis-empty">${hasAiAccess ? 'No synthesis pages match this filter.' : 'No synthesis pages are available for this access level.'}</div>`;
+    return;
+  }
+  mobileContent.innerHTML = `<div class="synthesis-list">${pages.map(p => renderSynthesisCard(p, 'mobileLoadPage')).join('')}</div>`;
+}
+
+async function mobileLoadPage(id) {
+  mobileResults.classList.remove('open');
+  mobileInput.value = '';
+  try {
+    const res = await apiFetch(`/api/page/${id}`);
+    if (!res.ok) return;
+    const data = await res.json();
+    let body = data.body || '';
+    body = body.replace(/\[\[([^\]]+)\]\]/g, (_, slug) => {
+      const linked = allPages.find(p => p.id === slug);
+      const title = linked ? linked.title : slug.replace(/-/g, ' ');
+      return `<a style="color:var(--accent-link);cursor:pointer;" onclick="mobileLoadPage('${slug}')">${escHtml(title)}</a>`;
+    });
+    const rendered = renderCitations(marked.parse(body));
+    const esc = data.escalation;
+    const escBanner = (esc && esc.active && (esc.reasons || []).length)
+      ? `<div style="border-left:3px solid #e0b400;background:#fff8e1;padding:10px 12px;margin-bottom:14px;border-radius:4px;font-size:13px;color:#5c4400;">
+           <strong>⚠️ Pending escalation</strong>
+           ${esc.reasons.map(r => `<div style="margin-top:6px;">${escHtml(r)}</div>`).join('')}
+         </div>`
+      : '';
+    mobileContent.innerHTML = `
+      <h2 style="font-size:1.2rem;margin-bottom:12px;">${escHtml(data.meta.title)}</h2>
+      ${escBanner}
+      <div class="md-body">${rendered}</div>
+    `;
+  } catch (e) {
+    mobileContent.innerHTML = '<p>Could not load page.</p>';
+  }
+}
+
+async function mobileSubmitAsk() {
+  const q = mobileInput.value.trim();
+  if (q.length < 3) return;
+  mobileResults.classList.remove('open');
+  mobileContent.innerHTML = '<div style="color:var(--text-muted);font-size:14px;">Searching...</div>';
+
+  try {
+    const tokenStr = currentUser ? await currentUser.getIdToken() : '';
+    const askUrl = `/api/ask?q=${encodeURIComponent(q)}${tokenStr ? '&token=' + encodeURIComponent(tokenStr) : ''}`;
+    const es = new EventSource(askUrl);
+    let answer = '';
+
+    es.addEventListener('references', e => {
+      const refs = JSON.parse(e.data);
+      if (refs.length) {
+        const refsHtml = refs.map(r => `
+          <div style="padding:8px 0;border-bottom:1px solid var(--border);font-size:13px;">
+            <strong>${escHtml(r.title)}</strong>
+            <span style="color:var(--text-muted);font-size:11px;margin-left:6px;">${r.type}</span>
+          </div>
+        `).join('');
+        mobileContent.innerHTML = `<div style="margin-bottom:12px;">${refsHtml}</div><div id="m-answer" class="md-body" style="font-size:14px;"></div>`;
+      }
+    });
+
+    es.addEventListener('answer_delta', e => {
+      const data = JSON.parse(e.data);
+      answer += data.text || '';
+      const el = document.getElementById('m-answer');
+      if (el) el.innerHTML = marked.parse(answer);
+    });
+
+    es.addEventListener('done', () => es.close());
+    es.onerror = () => es.close();
+  } catch (e) {
+    mobileContent.innerHTML = '<p style="color:var(--error);">Search failed.</p>';
+  }
+}
+
+function escHtml(s) {
+  const d = document.createElement('div');
+  d.textContent = s;
+  return d.innerHTML;
+}
+
+function escAttr(s) {
+  return escHtml(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+
+// --- Citation rendering ---
+
+function renderCitations(html) {
+  // Wikipedia-style: collect all [citations], dedupe, assign numbers, replace with superscripts,
+  // and return HTML + a References section at the bottom.
+
+  const refs = []; // { key, type, display, action } — deduped by key
+  const refMap = new Map(); // key → refNumber (1-based)
+
+  function getRefNum(key, type, display, action) {
+    if (refMap.has(key)) return refMap.get(key);
+    const num = refs.length + 1;
+    refs.push({ key, type, display, action });
+    refMap.set(key, num);
+    return num;
+  }
+
+  // Pass 1+2: find citations and replace with numbered superscripts
+  const processed = html.replace(/\[([^\]]+)\](?!\()/g, (match, ref) => {
+    if (ref.startsWith('!') || ref.startsWith('<')) return match;
+    if (ref === 'x' || ref === ' ') return match;
+    const trimmed = ref.trim();
+
+    // [source needed]
+    if (trimmed.toLowerCase() === 'source needed') {
+      return '<span class="citation-needed">[source needed]</span>';
+    }
+
+    // [Linear SALES-XXX]
+    const linearMatch = trimmed.match(/^Linear\s+([A-Z]+-\d+)$/i);
+    if (linearMatch) {
+      const id = linearMatch[1].toUpperCase();
+      const n = getRefNum(trimmed, 'external', trimmed, `https://linear.app/etherfuse/issue/${id}`);
+      return `<sup class="cite"><a href="#ref-${n}" title="${escHtml(trimmed)}">${n}</a></sup>`;
+    }
+
+    // [Fireflies:ID]
+    const ffMatch = trimmed.match(/^Fireflies:(.+)$/i);
+    if (ffMatch) {
+      const id = ffMatch[1].trim();
+      const n = getRefNum(trimmed, 'external', 'Fireflies transcript', `https://app.fireflies.ai/view/${id}`);
+      return `<sup class="cite"><a href="#ref-${n}" title="Fireflies transcript">${n}</a></sup>`;
+    }
+
+    // [Slack #channel]
+    if (trimmed.startsWith('Slack #')) {
+      const n = getRefNum(trimmed, 'slack', trimmed, null);
+      return `<sup class="cite"><a href="#ref-${n}" title="${escHtml(trimmed)}">${n}</a></sup>`;
+    }
+
+    // [path/to/file.md] — KB file
+    if (trimmed.endsWith('.md') || trimmed.includes('/')) {
+      const filename = trimmed.split('/').pop().replace('.md', '');
+      const page = allPages.find(p => p.id === filename);
+      const display = page ? page.title : filename.replace(/-/g, ' ');
+      const action = page ? `loadPage('${page.id}')` : `viewRawSource('${trimmed}')`;
+      const n = getRefNum(trimmed, 'kb', display, action);
+      return `<sup class="cite"><a href="#ref-${n}" title="${escHtml(trimmed)}">${n}</a></sup>`;
+    }
+
+    return match;
+  });
+
+  // Pass 3: build References section
+  if (!refs.length) return processed;
+
+  let refsHtml = '<div class="references-section"><h3>References</h3><ol>';
+  for (let i = 0; i < refs.length; i++) {
+    const r = refs[i];
+    const num = i + 1;
+    let linkHtml;
+    if (r.type === 'external') {
+      linkHtml = `<a class="ref-title external" href="${escHtml(r.action)}" target="_blank">${escHtml(r.display)}</a>`;
+    } else if (r.type === 'kb') {
+      linkHtml = `<a class="ref-title" onclick="${r.action}">${escHtml(r.display)}</a>`;
+    } else {
+      linkHtml = `<span class="ref-title">${escHtml(r.display)}</span>`;
+    }
+    refsHtml += `<li id="ref-${num}"><span class="ref-num">[${num}]</span>${linkHtml}</li>`;
+  }
+  refsHtml += '</ol></div>';
+
+  return processed + refsHtml;
+}
+
+async function viewRawSource(filePath) {
+  try {
+    const res = await apiFetch(`/api/raw/${filePath}`);
+    if (!res.ok) { alert('Source file not found: ' + filePath); return; }
+    const data = await res.json();
+
+    const fm = data.frontmatter || {};
+    const title = filePath.split('/').pop().replace('.md', '').replace(/-/g, ' ');
+
+    // Build provenance line from frontmatter
+    let provenance = '';
+    if (fm.source) {
+      provenance = `<strong>Source:</strong> ${escHtml(fm.source)}`;
+      if (fm.source_ref) provenance += ` &mdash; ${escHtml(fm.source_ref)}`;
+      if (fm.source_date) provenance += ` (${escHtml(fm.source_date)})`;
+    }
+
+    const body = marked.parse(data.body || '');
+
+    const overlay = document.createElement('div');
+    overlay.className = 'raw-modal-overlay';
+    overlay.onclick = (e) => { if (e.target === overlay) overlay.remove(); };
+    overlay.innerHTML = `
+      <div class="raw-modal">
+        <div class="raw-modal-header">
+          <div>
+            <h3>${escHtml(title)}</h3>
+            <div class="raw-path">${escHtml(filePath)}</div>
+          </div>
+          <button onclick="this.closest('.raw-modal-overlay').remove()">&times;</button>
+        </div>
+        ${provenance ? `<div class="raw-modal-provenance">${provenance}</div>` : ''}
+        <div class="raw-modal-body">
+          <div class="md-body">${body}</div>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(overlay);
+  } catch (e) {
+    alert('Could not load source: ' + filePath);
+  }
+}
+
+function renderSourcesPanel(frontmatter) {
+  const sources = frontmatter.sources || frontmatter.source;
+  if (!sources) return '';
+  // Handle both array and single value
+  const list = Array.isArray(sources) ? sources : [sources];
+  if (!list.length) return '';
+
+  const items = list.map(s => {
+    const trimmed = (s || '').trim();
+
+    // Linear reference
+    const linearMatch = trimmed.match(/^Linear\s+([A-Z]+-\d+)$/i);
+    if (linearMatch) {
+      const id = linearMatch[1].toUpperCase();
+      return `<a class="external" href="https://linear.app/etherfuse/issue/${id}" target="_blank">${escHtml(trimmed)}</a>`;
+    }
+
+    // Fireflies reference
+    const ffMatch = trimmed.match(/^Fireflies:(.+)$/i);
+    if (ffMatch) {
+      return `<a class="external" href="https://app.fireflies.ai/view/${ffMatch[1].trim()}" target="_blank">${escHtml(trimmed)}</a>`;
+    }
+
+    // KB file path
+    if (trimmed.endsWith('.md') || trimmed.includes('/')) {
+      const filename = trimmed.split('/').pop().replace('.md', '');
+      const page = allPages.find(p => p.id === filename);
+      if (page) {
+        return `<a onclick="loadPage('${page.id}')">${escHtml(trimmed)}</a>`;
+      }
+      return `<a onclick="event.stopPropagation(); viewRawSource('${escHtml(trimmed)}')">${escHtml(trimmed)}</a>`;
+    }
+
+    return `<span>${escHtml(trimmed)}</span>`;
+  }).join('');
+
+  return `
+    <div class="sources-panel" onclick="this.classList.toggle('expanded')">
+      <h3>Sources (${list.length})</h3>
+      <div class="sources-list">${items}</div>
+    </div>
+  `;
+}
+
+
+// --- User avatar & initials ---
+
+function getInitials(displayName, email) {
+  if (displayName) {
+    const parts = displayName.trim().split(/\s+/);
+    if (parts.length >= 2) return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
+    return parts[0].substring(0, 2).toUpperCase();
+  }
+  return email ? email.substring(0, 2).toUpperCase() : '??';
+}
+
+function setAvatarInitials(displayName, email) {
+  document.getElementById('avatar-initials').textContent = getInitials(displayName, email);
+}
+
+// --- Settings view ---
+
+let viewAsLevels = null;
+
+function roleLabel(level) {
+  const role = accessRoles.find(r => r.level === level);
+  return role ? role.label : level;
+}
+
+function grantableAccessRoles() {
+  return accessRoles.filter(role => role && role.level !== 'general' && role.grantable !== false);
+}
+
+function renderViewAsOptions() {
+  const sel = document.getElementById('view-as-select');
+  if (!sel) return;
+
+  const roles = grantableAccessRoles();
+  const allLevels = ['general', ...roles.map(role => role.level)];
+  sel.innerHTML = `
+    <option value="">Your access (default)</option>
+    <option value="general">General only</option>
+    ${roles.map(role => `
+      <option value="general,${escHtml(role.level)}">${escHtml(role.label)}</option>
+    `).join('')}
+    ${roles.length > 1 ? `<option value="${escHtml(allLevels.join(','))}">All access</option>` : ''}
+  `;
+  if (viewAsLevels && Array.from(sel.options).some(option => option.value === viewAsLevels)) {
+    sel.value = viewAsLevels;
+  }
+}
+
+async function loadAdminRoles() {
+  const res = await apiFetch('/api/admin/roles');
+  if (!res.ok) return;
+  const roles = await res.json();
+  accessRoles = Array.isArray(roles) ? roles : [];
+  renderViewAsOptions();
+}
+
+// Back-compat: the Settings surface is now the Review Hub's Settings tab.
+async function showSettingsView() {
+  return showReviewView('settings');
+}
+
+async function loadAdminUsers() {
+  try {
+    const res = await apiFetch('/api/admin/users');
+    if (!res.ok) return;
+    const users = await res.json();
+    const roles = grantableAccessRoles();
+
+    const container = document.getElementById('user-list');
+    container.innerHTML = users.map(u => `
+      <div class="user-row" data-email="${escHtml(u.email)}">
+        <div class="user-row-info">
+          <div class="user-row-avatar">${getInitials(u.displayName, u.email)}</div>
+          <div>
+            <div class="user-row-name">${escHtml(u.displayName || u.email)}</div>
+            <div class="user-row-email">${escHtml(u.email)}</div>
+            ${u.lastLogin ? `<div class="user-row-last">Last login: ${new Date(u.lastLogin).toLocaleDateString()}</div>` : ''}
+          </div>
+        </div>
+        <div class="user-row-controls">
+          <div class="role-toggles">
+            ${roles.map(role => `
+              <button class="role-pill${u.levels.includes(role.level) ? ' active' : ''}"
+                      data-role="${escHtml(role.level)}"
+                      title="${escHtml(role.description || role.label)}"
+                      onclick="toggleRole('${u.email}', '${role.level}', this)">
+                ${escHtml(role.label)}
+              </button>
+            `).join('')}
+          </div>
+          <button class="admin-pill${u.isAdmin ? ' active' : ''}${u.email === 'dave@etherfuse.com' ? ' locked' : ''}"
+                  onclick="toggleAdmin('${u.email}', this)"
+                  ${u.email === 'dave@etherfuse.com' ? 'disabled title="Super admin"' : ''}>
+            admin
+          </button>
+        </div>
+      </div>
+    `).join('');
+  } catch (e) {
+    console.error('Load admin users failed:', e);
+  }
+}
+
+async function toggleRole(email, role, btn) {
+  const isActive = btn.classList.contains('active');
+  const row = btn.closest('.user-row');
+  const allPills = row.querySelectorAll('.role-pill');
+
+  const newLevels = ['general'];
+  allPills.forEach(pill => {
+    const pillRole = pill.dataset.role;
+    if (pill === btn) {
+      if (!isActive) newLevels.push(pillRole);
+    } else if (pill.classList.contains('active')) {
+      newLevels.push(pillRole);
+    }
+  });
+
+  try {
+    const res = await apiFetch(`/api/admin/users/${encodeURIComponent(email)}/levels`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ levels: newLevels })
+    });
+    if (res.ok) btn.classList.toggle('active');
+  } catch (e) {
+    console.error('Toggle role failed:', e);
+  }
+}
+
+async function toggleAdmin(email, btn) {
+  if (email === 'dave@etherfuse.com') return;
+  const newValue = !btn.classList.contains('active');
+
+  try {
+    const res = await apiFetch(`/api/admin/users/${encodeURIComponent(email)}/admin`, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ isAdmin: newValue })
+    });
+    if (res.ok) btn.classList.toggle('active');
+  } catch (e) {
+    console.error('Toggle admin failed:', e);
+  }
+}
+
+// --- View-as ---
+
+function applyViewAs() {
+  const sel = document.getElementById('view-as-select');
+  const val = sel.value;
+  if (!val) return resetViewAs();
+
+  viewAsLevels = val;
+  document.getElementById('view-as-label').textContent = val.split(',').join(' + ');
+  document.getElementById('view-as-banner').classList.add('active');
+
+  // Re-fetch page index with the overridden roles
+  apiFetch('/api/index').then(r => r.json()).then(data => {
+    allPages = data.pages;
+    currentLevels = Array.isArray(data.levels) ? data.levels : ['general'];
+    renderSidebar(allPages);
+  });
+}
+
+function resetViewAs() {
+  viewAsLevels = null;
+  const sel = document.getElementById('view-as-select');
+  if (sel) sel.value = '';
+  document.getElementById('view-as-banner').classList.remove('active');
+
+  // Restore original page index
+  apiFetch('/api/index').then(r => r.json()).then(data => {
+    allPages = data.pages;
+    currentLevels = Array.isArray(data.levels) ? data.levels : ['general'];
+    renderSidebar(allPages);
+  });
+}
+
+// --- Go (gated on Firebase auth, bypassed in local dev) ---
+(async () => {
+  // Local dev detection: only probe the server on localhost.
+  // In production the probe could hit a stale cache and incorrectly bypass Firebase.
+  const isLocalDev = ['localhost', '127.0.0.1', '0.0.0.0'].includes(location.hostname);
+
+  if (isLocalDev) {
+    try {
+      const probe = await _origFetch('/api/index');
+      if (probe.ok) {
+        // Local dev — skip Firebase, use probe data directly
+        const data = await probe.json();
+        hideLogin();
+        _initialized = true;
+        allPages = data.pages;
+        currentLevels = Array.isArray(data.levels) ? data.levels : ['general'];
+        renderSidebar(allPages);
+        loadTop10();
+        // Load escalations async (don't block page render)
+        _origFetch('/api/escalations').then(r => r.ok ? r.json() : { escalations: [] }).then(escData => {
+          escalationMap = new Map((escData.escalations || []).map(e => [e.pageId, e]));
+          renderSidebar(allPages);
+        }).catch(() => {});
+        _initPromise = Promise.resolve();
+        setAvatarInitials('Local Dev', 'local-dev@etherfuse.com');
+        const devHash = location.hash.slice(1);
+        if (devHash === 'settings') {
+          showSettingsView();
+        } else if (devHash && devHash !== 'search') {
+          loadPage(devHash);
+        } else {
+          showSearchView();
+        }
+        return;
+      }
+    } catch {}
+  }
+
+  // Production (or local dev with auth): use Firebase auth
+  handleRedirectSignInResult();
+  firebase.auth().onAuthStateChanged(async user => {
+    if (user && isAllowedDomain(user.email)) {
+      currentUser = user;
+      setAvatarInitials(user.displayName, user.email);
+      hideLogin();
+      if (!_initialized) {
+        _initialized = true;
+        setActiveView('search'); // Guaranteed fallback — never leave user on blank screen
+        setInitStatus('Auth OK: ' + user.email + ' — loading index...');
+        // Seed the cached token before the first apiFetch. onIdTokenChanged also
+        // sets it, but it fires asynchronously and isn't guaranteed before here.
+        try { _cachedToken = await user.getIdToken(); } catch (e) { /* wallet wrapper may throw */ }
+        try {
+          await ekbInit();
+          clearInitStatus();
+        } catch (e) {
+          console.error('ekbInit() failed after login:', e);
+          const frames = (e.stack || '').split('\n').slice(0, 4).map(f => f.trim()).join(' | ');
+          setInitStatus('Init failed: ' + e.message + ' [' + frames + '] — search still works');
+          _initialized = false; // Allow retry on next nav action
+        }
+        // Upsert user profile on login
+        apiFetch('/api/me/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ displayName: user.displayName, photoURL: user.photoURL })
+        }).catch(() => {});
+      }
+    } else {
+      currentUser = null;
+      if (user) {
+        const blockedEmail = user.email;
+        await firebase.auth().signOut();
+        showLoginError('Access restricted to Etherfuse team members. ' + blockedEmail + ' is not allowed.');
+      }
+      showLogin();
+    }
+  });
+})();
+
+// --- Hash-based navigation (Back/Forward support), mobile-aware ---
+function isMobile() {
+  return window.matchMedia('(max-width: 768px)').matches;
+}
+
+// Single source of truth for routing a hash to a view. On mobile, page hashes
+// render into the always-visible mobile content area (desktop views are hidden
+// by CSS, which is why deep links used to show a blank frame).
+function routeHash(hash, fromHash) {
+  hash = hash || '';
+  if (isMobile()) {
+    if (!hash || hash === 'search') { setMobileMode('search'); return; }
+    if (hash === 'synthesis') { setMobileMode('synthesis'); return; }
+    if (hash === 'docs') { setMobileMode('docs'); return; }
+    if (hash === 'mission') { setMobileMode('mission'); return; }
+    // The Review Hub / settings aren't a mobile surface — fall back to search.
+    if (hash === 'settings' || hash === 'review' || hash.startsWith('review/')) {
+      setMobileMode('search'); return;
+    }
+    mobileLoadPage(hash);   // anything else is a page id → show its content
+    return;
+  }
+  // Desktop
+  if (!hash || hash === 'search') {
+    setActiveView('search');
+    setTimeout(() => { const el = document.getElementById('sv-input'); if (el) el.focus(); }, 100);
+    return;
+  }
+  if (hash === 'mission') { showMissionView(true); return; }
+  if (hash === 'docs') { showDocsView(true); return; }
+  if (hash === 'synthesis') { showSynthesisView(true); return; }
+  if (hash === 'settings') { showSettingsView(); return; }
+  if (hash === 'review' || hash.startsWith('review/')) {
+    showReviewView(hash.includes('/') ? hash.split('/')[1] : '', true);
+    return;
+  }
+  loadPage(hash, fromHash);
+}
+
+window.addEventListener('hashchange', () => routeHash(location.hash.slice(1), true));
+</script>
+</body>
+</html>
