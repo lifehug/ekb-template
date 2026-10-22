@@ -17,11 +17,11 @@
 # request time the runtime only embeds the short query string, which is fine on
 # native amd64.
 #
-# qmd 2.x requires node >= 22 (uses node-llama-cpp + better-sqlite3); base is node:24.
+# qmd 2.x requires node >= 22 (uses node-llama-cpp + better-sqlite3); base is node:24.22.1 (Oct 2026 security release, CVE-2026-111497 et al).
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ── Stage 1: indexer (native arch) ──────────────────────────────────────────
-FROM --platform=$BUILDPLATFORM node:24-slim AS indexer
+FROM --platform=$BUILDPLATFORM node:24.22.1-slim AS indexer
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates python3 make g++ curl unzip \
@@ -63,7 +63,7 @@ RUN qmd collection add /app/wiki /app/shared --name ekb-general || true \
     fi
 
 # ── Stage 2: runtime (amd64 for fly) ────────────────────────────────────────
-FROM node:24-slim
+FROM node:24.22.1-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         ca-certificates python3 make g++ curl unzip \
